@@ -68,7 +68,14 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
 
   if (request?.mode === 'mock')
-    return <MockView onExit={() => onRequest(null)} onRetry={(ids) => onRequest({ mode: 'ids', ids })} />
+    return (
+      <MockView
+        key={request.session}
+        session={request.session}
+        onExit={() => onRequest(null)}
+        onRetry={(ids) => onRequest({ mode: 'ids', ids })}
+      />
+    )
 
   if (request?.mode === 'worksheet') {
     const ws = request.id ? worksheets.find((w) => w.id === request.id) : undefined

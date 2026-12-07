@@ -8,6 +8,9 @@ import { formatShort, today } from '../../lib/date'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from '../drill/JournalInput'
 import { emptyDraft, isDraftCorrect, isDraftTouched } from '../drill/journalDraft'
 import { recordAnswer, type Records } from '../drill/records'
+import { loadMockResult, saveMockResult } from '../drill/session'
+import { journalQuestions } from '../../data/journalQuestions'
+import { worksheets } from '../../data/worksheets'
 import { WorksheetBody } from '../worksheet/WorksheetForm'
 import {
   buildMockExam,
@@ -20,6 +23,8 @@ import {
 } from './mockExam'
 
 interface Props {
+  /** 採点結果を保存・復元する ID */
+  session?: string
   onExit: () => void
   /** 第1問の間違えた・空欄の問題を解き直す */
   onRetry: (questionIds: string[]) => void
@@ -33,12 +38,49 @@ interface Graded {
   wsAnswers: Record<string, WorksheetAnswers>
 }
 
-export function MockView({ onExit, onRetry }: Props) {
+function grade(
+  exam: MockExam,
+  journalDrafts: JournalDraft[],
+  wsAnswers: Record<string, WorksheetAnswers>,
+): Omit<Graded, 'record'> {
+  return {
+    journal: exam.part1.map((q, i) => isDraftCorrect(q, journalDrafts[i])),
+    part2: exam.part2.map((w) => gradeWorksheet(w, wsAnswers[w.id] ?? {})),
+    part3: gradeWorksheet(exam.part3, wsAnswers[exam.part3.id] ?? {}),
+    wsAnswers,
+  }
+}
+
+/** 保存した採点結果から結果画面を作り直す（問題が変わっていたら復元しない） */
+function restoreGraded(session: string | undefined): { exam: MockExam; graded: Graded } | null {
+  const saved = loadMockResult(session)
+  if (!saved) return null
+  const { part1Ids, part2Ids, part3Id, drafts, wsAnswers, record } = saved
+  if (!Array.isArray(part1Ids) || !Array.isArray(part2Ids) || !Array.isArray(drafts) || drafts.length !== part1Ids.length) return null
+  if (typeof wsAnswers !== 'object' || wsAnswers === null || typeof record !== 'object' || record === null) return null
+  const part1 = part1Ids.map((id) => journalQuestions.find((q) => q.id === id))
+  const part2 = part2Ids.map((id) => worksheets.find((w) => w.id === id))
+  const part3 = worksheets.find((w) => w.id === part3Id)
+  if (part1.some((q) => !q) || part2.some((w) => !w) || !part3) return null
+  const exam: MockExam = { part1: part1 as MockExam['part1'], part2: part2 as MockExam['part2'], part3 }
+  try {
+    return {
+      exam,
+      graded: { ...grade(exam, drafts as JournalDraft[], wsAnswers as Record<string, WorksheetAnswers>), record: record as MockRecord },
+    }
+  } catch {
+    return null
+  }
+}
+
+export function MockView({ session, onExit, onRetry }: Props) {
   const [history, setHistory] = useStoredState<MockRecord[]>('mockRecords', () => [])
   const [, setRecords] = useStoredState<Records>('records', () => ({}))
   const [, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
-  const [exam, setExam] = useState<MockExam | null>(null)
-  const [graded, setGraded] = useState<Graded | null>(null)
+  // 採点後に別の画面へ移って「戻る」で戻ってきたら、結果画面を開き直す
+  const [restored] = useState(() => restoreGraded(session))
+  const [exam, setExam] = useState<MockExam | null>(restored?.exam ?? null)
+  const [graded, setGraded] = useState<Graded | null>(restored?.graded ?? null)
 
   if (!exam) {
     return (
@@ -54,6 +96,7 @@ export function MockView({ onExit, onRetry }: Props) {
           <li>制限時間は60分。時間になると自動で採点します。70点以上で合格です。</li>
           <li>時間配分の目安：第1問 20分 → 第3問 25分 → 第2問 15分。電卓と計算用紙を用意しましょう。</li>
           <li>試験中に画面を移動したり再読み込みしたりすると中断されます（確認が出ます）。</li>
+          <li>第1問で間違えた・空欄の問題は、結果画面や下の「これまでの結果」から解き直せます。</li>
         </ul>
         <button className="primary" onClick={() => setExam(buildMockExam())}>
           開始する
@@ -70,6 +113,7 @@ export function MockView({ onExit, onRetry }: Props) {
                   <th>第3問</th>
                   <th>合計</th>
                   <th>時間</th>
+                  <th>第1問の解き直し</th>
                 </tr>
               </thead>
               <tbody>
@@ -83,6 +127,13 @@ export function MockView({ onExit, onRetry }: Props) {
                       <strong className={h.passed ? 'pass' : 'fail'}>{h.total}</strong>
                     </td>
                     <td className="num">{formatClock(h.seconds)}</td>
+                    <td>
+                      {h.wrongJournalIds?.length > 0 && (
+                        <button className="link small" onClick={() => onRetry(h.wrongJournalIds)}>
+                          {h.wrongJournalIds.length}問
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -99,9 +150,7 @@ export function MockView({ onExit, onRetry }: Props) {
     <MockRunner
       exam={exam}
       onFinish={(journalDrafts, wsAnswers, seconds) => {
-        const journal = exam.part1.map((q, i) => isDraftCorrect(q, journalDrafts[i]))
-        const part2 = exam.part2.map((w) => gradeWorksheet(w, wsAnswers[w.id] ?? {}))
-        const part3 = gradeWorksheet(exam.part3, wsAnswers[exam.part3.id] ?? {})
+        const { journal, part2, part3 } = grade(exam, journalDrafts, wsAnswers)
         const at = new Date().toISOString()
         const record: MockRecord = {
           ...totalScore(
@@ -124,6 +173,14 @@ export function MockView({ onExit, onRetry }: Props) {
             .filter(([id]) => isWorksheetTouched(wsAnswers[id]))
             .reduce((acc, [id, score]) => recordWorksheet(acc, id, score, at), rec),
         )
+        saveMockResult(session, {
+          part1Ids: exam.part1.map((q) => q.id),
+          part2Ids: exam.part2.map((w) => w.id),
+          part3Id: exam.part3.id,
+          drafts: journalDrafts,
+          wsAnswers,
+          record,
+        })
         setGraded({ record, journal, part2, part3, wsAnswers })
       }}
     />

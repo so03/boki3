@@ -9,14 +9,14 @@ export type DrillRequest =
   | { mode: 'ids'; ids: string[]; session?: string }
   | { mode: 'random'; count: number; session?: string }
   | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
-  | { mode: 'mock' }
+  | { mode: 'mock'; session?: string }
 
 /**
- * 仕訳演習を始めるたびに別の ID を付ける。途中で教科書を開いて「戻る」で戻ったときやリロードしたときは、
- * 同じ ID から解いていた問題と進み具合を復元する（新しく始めたときは最初から）。
+ * 仕訳演習・模試を始めるたびに別の ID を付ける。途中で教科書を開いて「戻る」で戻ったときやリロードしたときは、
+ * 同じ ID から解いていた問題と進み具合（模試は採点結果）を復元する（新しく始めたときは最初から）。
  */
 export function withSession(req: DrillRequest): DrillRequest {
-  if (req.mode !== 'topic' && req.mode !== 'wrong' && req.mode !== 'random' && req.mode !== 'ids') return req
+  if (req.mode === 'worksheet') return req
   if (req.session) return req
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`
   return { ...req, session: id }
@@ -46,18 +46,42 @@ function loadSession(session: string | undefined): unknown {
   }
 }
 
-export function saveSession(session: string | undefined, saved: SavedSession) {
-  if (!session) return
+function saveEntry(key: string, value: unknown) {
   try {
-    sessionStorage.setItem(SESSION_PREFIX + session, JSON.stringify(saved))
+    sessionStorage.setItem(SESSION_PREFIX + key, JSON.stringify(value))
     const raw = sessionStorage.getItem(LIST_KEY)
-    const list = (raw ? (JSON.parse(raw) as string[]) : []).filter((s) => s !== session)
-    list.push(session)
+    const list = (raw ? (JSON.parse(raw) as string[]) : []).filter((s) => s !== key)
+    list.push(key)
     for (const old of list.splice(0, Math.max(0, list.length - MAX_SESSIONS))) sessionStorage.removeItem(SESSION_PREFIX + old)
     sessionStorage.setItem(LIST_KEY, JSON.stringify(list))
   } catch {
     // 保存できなければ復元をあきらめる
   }
+}
+
+export function saveSession(session: string | undefined, saved: SavedSession) {
+  if (session) saveEntry(session, saved)
+}
+
+/** 採点済みの模試（結果画面を「戻る」で開き直せるように） */
+export interface SavedMock<Draft, Answers, Record> {
+  part1Ids: string[]
+  part2Ids: string[]
+  part3Id: string
+  drafts: Draft[]
+  wsAnswers: Answers
+  record: Record
+}
+
+const mockKey = (session: string) => `mock:${session}`
+
+export function saveMockResult<D, A, R>(session: string | undefined, saved: SavedMock<D, A, R>) {
+  if (session) saveEntry(mockKey(session), saved)
+}
+
+export function loadMockResult(session: string | undefined): Partial<SavedMock<unknown, unknown, unknown>> | null {
+  const v = loadSession(session && mockKey(session))
+  return typeof v === 'object' && v !== null ? (v as Partial<SavedMock<unknown, unknown, unknown>>) : null
 }
 
 /** 保存した演習の進み具合をすべて消す（学習データの削除と一緒に） */

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, today } from './lib/date'
 import { clearStored, useStoredState } from './lib/storage'
 import { DrillView, type DrillRequest } from './features/drill/DrillView'
-import { clearSessions, withSession } from './features/drill/session'
+import { clearSessions, loadMockResult, withSession } from './features/drill/session'
 import { generatePlan, type DoneMap, type PlanSettings } from './features/plan/generatePlan'
 import { PlanView } from './features/plan/PlanView'
 import { TodayView } from './features/plan/TodayView'
@@ -56,8 +56,9 @@ interface HistoryState {
 function readLocation(): AppLocation {
   const route = parseHash(window.location.hash)
   const state = window.history.state as HistoryState | null
-  // 模試は「戻る」やリロードで勝手に始まらないよう、履歴からは復元しない
-  const drill = route.tab === 'drill' && state?.drill && state.drill.mode !== 'mock' ? state.drill : null
+  // 模試は「戻る」やリロードで勝手に始まらないよう、採点済み（結果画面を開き直す）のときだけ履歴から復元する
+  const saved = route.tab === 'drill' ? state?.drill : null
+  const drill = saved && (saved.mode !== 'mock' || loadMockResult(saved.session)) ? saved : null
   return { ...route, drill }
 }
 
