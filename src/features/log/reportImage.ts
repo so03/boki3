@@ -20,7 +20,8 @@ const W = 1200
 const PAD = 56
 
 function roundTop(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h)
+  if (h <= 0) return
+  const rr = Math.max(0, Math.min(r, w / 2, h))
   ctx.beginPath()
   ctx.moveTo(x, y + h)
   ctx.lineTo(x, y + rr)
@@ -117,12 +118,13 @@ export async function renderReportImage(r: Report): Promise<Blob> {
   days.forEach((d, i) => {
     const x = chartLeft + i * slot + (slot - barW) / 2
     let top = chartTop + chartH
-    const parts = ACTIVITIES.filter((a) => d.seconds[a] > 0)
+    // 1分未満の区分は描かない（細すぎて描けず、表の表示とも揃える）
+    const parts = ACTIVITIES.filter((a) => d.seconds[a] >= 60)
     parts.forEach((a, j) => {
       const h = (d.seconds[a] / (maxH * 3600)) * chartH
       ctx.fillStyle = SERIES[a]
       const gap = j > 0 ? 2 : 0
-      if (j === parts.length - 1) roundTop(ctx, x, top - h, barW, h - gap, 4)
+      if (j === parts.length - 1) roundTop(ctx, x, top - h, barW, Math.max(0, h - gap), 4)
       else ctx.fillRect(x, top - h, barW, Math.max(0, h - gap))
       top -= h
     })

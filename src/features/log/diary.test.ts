@@ -38,3 +38,11 @@ describe('diary', () => {
     expect(Object.keys(m.data.diary as Diary).sort()).toEqual([D, '2026-12-08'])
   })
 })
+
+describe('mergeDiary の同時刻', () => {
+  it('同時刻でもどちらの順で合わせても同じ結果になる', () => {
+    const a: Diary = { [D]: { text: 'A', at: 't' } }
+    const b: Diary = { [D]: { text: 'B', at: 't' } }
+    expect(mergeDiary(a, b)).toEqual(mergeDiary(b, a))
+  })
+})

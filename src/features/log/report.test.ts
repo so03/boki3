@@ -74,3 +74,36 @@ describe('buildReport / reportMarkdown', () => {
     expect(md).not.toContain('風邪で休み | 明日から')
   })
 })
+
+describe('buildReport の範囲', () => {
+  const base = { startDate: '2026-12-07', examDate: '2027-01-06', todayDate: '2026-12-09', lessonsRead: {} }
+
+  it('日付でない日記・時計の狂った記録で範囲が広がらない', () => {
+    const r = buildReport({
+      ...base,
+      log: addSeconds(addSeconds({}, '1970-01-01', 'x', 'lesson', 60), '2099-01-01', 'x', 'lesson', 60),
+      diary: { abc: { text: '壊れた', at: 't' } },
+      mocks: [],
+    })
+    expect(r.days[0].date).toBe('2026-12-07')
+    expect(r.days.at(-1)!.date).toBe('2026-12-09')
+  })
+
+  it('開始日より前の模試・読了も含めて1日目から数える', () => {
+    const r = buildReport({
+      ...base,
+      log: {},
+      diary: {},
+      mocks: [{ at: '2026-12-05T03:00:00.000Z', part1: 0, part2: 0, part3: 0, total: 40, passed: false, seconds: 1, wrongJournalIds: [] }],
+      lessonsRead: { cash: '2026-12-04' },
+    })
+    expect(r.startDate).toBe('2026-12-04')
+    expect(r.mocks[0].dayNumber).toBe(2)
+    expect(r.days[0].events).toContain('教科書「現金・預金」を読了')
+  })
+
+  it('壊れた同期データでも落ちない', () => {
+    const r = buildReport({ ...base, log: null as unknown as StudyLog, diary: null as never, mocks: null as never, lessonsRead: null as never })
+    expect(r.days).toHaveLength(3)
+  })
+})

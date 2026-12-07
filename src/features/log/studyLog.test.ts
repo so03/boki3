@@ -61,3 +61,22 @@ describe('studyLog', () => {
     expect(formatDuration(3900)).toBe('1時間5分')
   })
 })
+
+describe('mergeStudyLog の互換性', () => {
+  it('新しい版が足した項目を消さない', () => {
+    const a = { [D]: { pc: { seconds: { lesson: 60 }, extra: 1 } } } as unknown as StudyLog
+    const b = { [D]: { pc: { seconds: { lesson: 120 } } } } as StudyLog
+    expect(mergeStudyLog(b, a)[D].pc).toEqual({ seconds: { lesson: 120 }, extra: 1 })
+  })
+
+  it('片方が壊れていてももう片方を残す', () => {
+    const good = addSeconds({}, D, 'pc', 'lesson', 60)
+    const m = mergeSnapshots(
+      { version: 1, data: { studyLog: null }, updatedAt: { studyLog: 't2' } },
+      { version: 1, data: { studyLog: good }, updatedAt: { studyLog: 't1' } },
+    )
+    expect(m.data.studyLog).toEqual(good)
+    const bad = { [D]: { pc: { topics: { cash: null } } } } as unknown as StudyLog
+    expect(dayTotal(mergeStudyLog(good, bad), D).seconds.lesson).toBe(60)
+  })
+})

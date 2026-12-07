@@ -1,8 +1,8 @@
 import { topics } from '../../data/topics'
-import { addDays, diffDays, formatShort, today, type ISODate } from '../../lib/date'
+import { addDays, diffDays, formatShort, isValidDate, today, type ISODate } from '../../lib/date'
 import { PASS_LINE } from '../../lib/score'
 import type { MockRecord } from '../mock/mockExam'
-import type { Diary } from './diary'
+import { diaryText, type Diary } from './diary'
 import { ACTIVITIES, activityLabels, dayTotal, formatDuration, loggedDates, type Activity, type DayTotal, type StudyLog, type TopicCount } from './studyLog'
 
 export interface ReportInput {
@@ -71,6 +71,9 @@ export const RESOLVED_RATE = 0.8
 /** 正答率を判断するのに使う直近の解答回数 */
 const WINDOW = 5
 
+/** 計画の開始日より前の記録をさかのぼって含める最大の日数 */
+const MAX_DAYS_BEFORE = 60
+
 const topicName = (id: string) => topics.find((t) => t.id === id)?.name ?? id
 
 /**
@@ -128,14 +131,22 @@ function sumTopics(t: Record<string, TopicCount>): TopicCount {
 
 export function buildReport(input: ReportInput): Report {
   const { log, diary, mocks, lessonsRead, examDate } = input
-  const logged = loggedDates(log)
-  const diaryDates = Object.keys(diary).filter((d) => diary[d]?.text)
-  // 開始日より前に記録があれば（計画を作り直したときなど）そこから
-  const startDate = [input.startDate, ...logged, ...diaryDates].sort()[0]
+  const safeMocks = Array.isArray(mocks) ? mocks.filter((m) => m && typeof m.at === 'string' && !Number.isNaN(Date.parse(m.at))) : []
+  const readDates: Record<string, ISODate> = {}
+  if (lessonsRead && typeof lessonsRead === 'object')
+    for (const [id, at] of Object.entries(lessonsRead)) if (typeof at === 'string' && isValidDate(at.slice(0, 10))) readDates[id] = at.slice(0, 10)
+  const diaryDates = diary && typeof diary === 'object' ? Object.keys(diary).filter((d) => isValidDate(d) && diaryText(diary, d)) : []
+  const recorded = [...loggedDates(log), ...diaryDates, ...safeMocks.map((m) => today(new Date(m.at))), ...Object.values(readDates)].sort()
+  // 開始日より前に記録があれば（計画を作り直したときなど）そこから。ただし時計の狂った端末の記録などで
+  // 範囲が大きく広がらないよう、開始日の60日前・受験日（か今日の遅い方）の翌日までに限る
+  const earliest = addDays(input.startDate, -MAX_DAYS_BEFORE)
+  const latest = addDays(input.todayDate > examDate ? input.todayDate : examDate, 1)
+  const inRange = recorded.filter((d) => d >= earliest && d <= latest)
+  const startDate = [input.startDate, ...inRange].sort()[0]
   const endDate = input.todayDate < examDate ? input.todayDate : examDate
-  const lastDate = [endDate, ...logged, ...diaryDates].sort().at(-1)!
+  const lastDate = [endDate, ...inRange].sort().at(-1)!
 
-  const mockPoints: MockPoint[] = mocks.map((m) => {
+  const mockPoints: MockPoint[] = safeMocks.map((m) => {
     const date = today(new Date(m.at))
     return {
       date,
@@ -148,6 +159,7 @@ export function buildReport(input: ReportInput): Report {
     }
   })
 
+  const visibleMocks = mockPoints.filter((m) => m.date >= startDate && m.date <= lastDate)
   const totals: DayTotal[] = []
   for (let d = startDate; d <= lastDate; d = addDays(d, 1)) totals.push(dayTotal(log, d))
   const journeys = topicJourneys(totals)
@@ -155,10 +167,10 @@ export function buildReport(input: ReportInput): Report {
   const events = new Map<ISODate, string[]>()
   const addEvent = (date: ISODate, text: string) => events.set(date, [...(events.get(date) ?? []), text])
   for (const t of topics) {
-    const at = lessonsRead[t.id]
-    if (typeof at === 'string') addEvent(at.slice(0, 10), `教科書「${t.name}」を読了`)
+    const at = readDates[t.id]
+    if (at) addEvent(at, `教科書「${t.name}」を読了`)
   }
-  mockPoints.forEach((m, i) => addEvent(m.date, `模試${i + 1}回目 ${m.total}点（${m.passed ? '合格点' : `合格点まで${PASS_LINE - m.total}点`}）`))
+  visibleMocks.forEach((m, i) => addEvent(m.date, `模試${i + 1}回目 ${m.total}点（${m.passed ? '合格点' : `合格点まで${PASS_LINE - m.total}点`}）`))
   for (const j of journeys) {
     addEvent(j.weakOn, `「${j.name}」が苦手と判明`)
     if (j.resolvedOn) addEvent(j.resolvedOn, `「${j.name}」を克服（直近の正答率${j.resolvedRate}%）`)
@@ -170,7 +182,7 @@ export function buildReport(input: ReportInput): Report {
     journal: sumTopics(t.topics),
     worksheetAttempts: Object.values(t.worksheets).reduce((s, w) => s + w.attempts, 0),
     events: events.get(t.date) ?? [],
-    diary: diary[t.date]?.text ?? '',
+    diary: diaryText(diary, t.date),
   }))
 
   const seconds = Object.fromEntries(ACTIVITIES.map((a) => [a, days.reduce((s, d) => s + d.seconds[a], 0)])) as Record<Activity, number>
@@ -184,7 +196,7 @@ export function buildReport(input: ReportInput): Report {
     seconds,
     journal: sumTopics(Object.fromEntries(days.map((d) => [d.date, d.journal]))),
     worksheetAttempts: days.reduce((s, d) => s + d.worksheetAttempts, 0),
-    mocks: mockPoints,
+    mocks: visibleMocks,
     journeys,
   }
 }

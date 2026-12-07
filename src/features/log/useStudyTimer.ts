@@ -26,6 +26,8 @@ export function useStudyTimer(activity: Activity | null): void {
     let lastTick = Date.now()
     let pending = 0
     let lastFlush = Date.now()
+    // 直前の区間のあいだ見えていたか（隠れた瞬間の flush では、隠れる前の区間を数えるため）
+    let wasVisible = document.visibilityState === 'visible'
 
     const visible = () => document.visibilityState === 'visible'
     const tick = () => {
@@ -33,7 +35,8 @@ export function useStudyTimer(activity: Activity | null): void {
       // 端末のスリープなどでタイマーが止まっていた分は数えない（1回の間隔の分まで）
       const elapsed = Math.min(now - lastTick, TICK_MS * 2)
       lastTick = now
-      if (visible() && now - lastInput <= IDLE_MS[activity]) pending += elapsed
+      if (wasVisible && now - lastInput <= IDLE_MS[activity]) pending += elapsed
+      wasVisible = visible()
     }
     const flush = () => {
       tick()
@@ -54,6 +57,7 @@ export function useStudyTimer(activity: Activity | null): void {
       if (visible()) {
         lastTick = Date.now()
         lastInput = Date.now()
+        wasVisible = true
       } else flush()
     }
     const timer = window.setInterval(() => {

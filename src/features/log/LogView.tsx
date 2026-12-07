@@ -1,27 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatShort, type ISODate } from '../../lib/date'
-import { useStoredState } from '../../lib/storage'
+import { updateStored, useStoredState } from '../../lib/storage'
 import { CopyButton } from '../copy/CopyButton'
 import type { MockRecord } from '../mock/mockExam'
 import type { PlanSettings } from '../plan/generatePlan'
-import { DIARY_KEY, DIARY_MAX_LENGTH, setDiary, type Diary } from './diary'
+import { DIARY_KEY, DIARY_MAX_LENGTH, diaryText, setDiary, type Diary } from './diary'
 import { buildReport, reportMarkdown, type ReportDay } from './report'
 import { renderReportImage } from './reportImage'
 import { ACTIVITIES, activityLabels, dayTotal, formatDuration, STUDY_LOG_KEY, type StudyLog } from './studyLog'
 
 /** 1日1行の日記の入力欄。入力が止まったら・欄を離れたら保存する */
 export function DiaryInput({ date, placeholder }: { date: ISODate; placeholder?: string }) {
-  const [diary, setDiaryState] = useStoredState<Diary>(DIARY_KEY, () => ({}))
-  const saved = diary[date]?.text ?? ''
+  const [diary] = useStoredState<Diary>(DIARY_KEY, () => ({}))
+  const saved = diaryText(diary, date)
   // 入力中の文字（入力中でなければ null で、保存値をそのまま出す。同期で変わった値もすぐ反映される）
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? saved
   const timer = useRef<number | undefined>(undefined)
-  const save = (value: string) => {
+  // 保存待ちの入力（日付ごと）。画面を離れたときもこれを保存する
+  const pending = useRef<{ date: ISODate; value: string } | null>(null)
+  const flush = useCallback(() => {
     window.clearTimeout(timer.current)
-    setDiaryState((d) => setDiary(d, date, value.trim()))
-  }
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+    const p = pending.current
+    pending.current = null
+    if (p) updateStored<Diary>(DIARY_KEY, {}, (d) => setDiary(d, p.date, p.value.trim()))
+  }, [])
+  // 画面を離れる・別の日の欄に変わるときは、保存待ちの入力をすぐ保存する
+  useEffect(() => flush, [date, flush])
   return (
     <input
       type="text"
@@ -34,11 +39,13 @@ export function DiaryInput({ date, placeholder }: { date: ISODate; placeholder?:
       onChange={(e) => {
         const v = e.target.value
         setDraft(v)
+        pending.current = { date, value: v }
         window.clearTimeout(timer.current)
-        timer.current = window.setTimeout(() => save(v), 1500)
+        timer.current = window.setTimeout(() => flush(), 1500)
       }}
       onBlur={() => {
-        save(text)
+        pending.current ??= { date, value: text }
+        flush()
         setDraft(null)
       }}
       onKeyDown={(e) => {
@@ -121,7 +128,7 @@ export function LogView({ settings, todayDate }: Props) {
         todayDate,
         log,
         diary,
-        mocks: Array.isArray(mocks) ? mocks : [],
+        mocks,
         lessonsRead,
       }),
     [settings.startDate, settings.examDate, todayDate, log, diary, mocks, lessonsRead],

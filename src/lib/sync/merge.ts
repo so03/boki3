@@ -227,8 +227,9 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
         changedAt(remote, 'lessonsReadChangedAt'),
         (lAt ?? '') >= (rAt ?? ''),
       )
-    else if (key === 'studyLog' && isObject(l) && isObject(r)) value = mergeStudyLog(l as StudyLog, r as StudyLog)
-    else if (key === 'diary' && isObject(l) && isObject(r)) value = mergeDiary(l as Diary, r as Diary)
+    // 学習記録・日記は、片方が壊れていても（オブジェクトでなくても）もう片方を残す
+    else if (key === 'studyLog') value = mergeStudyLog(l as StudyLog, r as StudyLog)
+    else if (key === 'diary') value = mergeDiary(l as Diary, r as Diary)
     else if (key === 'lessonsReadChangedAt' && isObject(l) && isObject(r))
       value = mergeDoneChangedAt(l as DoneChangedAt, r as DoneChangedAt)
     else if ((key === 'done' || key === 'doneChangedAt') && !plansMatch)
