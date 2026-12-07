@@ -72,7 +72,9 @@ export function buildInventoryRows(ops: InventoryOp[], method: 'fifo' | 'average
       const outCells: Cell[] = o
         ? [o.qty, num(`${g}-op${j}`, o.price, g), num(`${g}-oa${j}`, o.qty * o.price, g)]
         : [null, null, null]
-      const b = balance[j]
+      // 払出が複数行にわたるときは、残高を最後の行にそろえる
+      const offset = op.kind === 'out' ? lines - balance.length : 0
+      const b = j >= offset ? balance[j - offset] : undefined
       // 前月繰越の行の残高は資料として表示する
       const balCells: Cell[] = !b
         ? [null, null, null]

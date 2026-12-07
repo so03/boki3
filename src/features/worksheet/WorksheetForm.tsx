@@ -26,7 +26,7 @@ export function WorksheetBody({ worksheet, answers, onChange: set, result = null
     const correction =
       result && !result.blankResults[b.id] ? (
         <span className="correction">
-          {b.kind === 'number' ? yen(b.answer) : b.kind === 'choice' ? b.answer : b.answer ? '✓' : '—'}
+          {b.kind === 'number' ? (b.answer === 0 ? '（空欄）' : yen(b.answer)) : b.kind === 'choice' ? b.answer : b.answer ? '✓' : '—'}
         </span>
       ) : null
     switch (b.kind) {

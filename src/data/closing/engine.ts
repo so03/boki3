@@ -145,7 +145,8 @@ interface Meta {
 export function buildAdjustedTB(ds: ClosingDataset, meta: Meta): Worksheet {
   const r = computeClosing(ds)
   const pre = new Map(ds.preTB.map(([a, d, c]) => [a, (d ?? 0) - (c ?? 0)]))
-  const accounts = r.accounts.filter((a) => r.balance.get(a) !== 0)
+  // 後T/Bは 資産→負債→純資産→収益→費用 の順に並べる
+  const accounts = r.accounts.filter((a) => r.balance.get(a) !== 0).sort((a, b) => orderOf(a) - orderOf(b))
   const rows: Cell[][] = accounts.map((a) => {
     const v = r.balance.get(a)!
     const cell: Cell = pre.get(a) === v ? Math.abs(v) : num(`atb-${a}`, Math.abs(v))
@@ -270,6 +271,20 @@ const BS_GROUP: Record<string, string> = {
   未払給料: '未払費用',
   前受手数料: '前受収益',
   前受家賃: '前受収益',
+  当座借越: '借入金',
+  借入金: '借入金',
+}
+
+/** 貸借対照表の表示順（流動→固定、負債→純資産） */
+const BS_ORDER = [
+  '現金', '当座預金', '普通預金', '定期預金', '受取手形', '電子記録債権', '売掛金', 'クレジット売掛金', '商品', '貯蔵品',
+  '前払費用', '未収収益', '貸付金', '未収入金', '前払金', '建物', '備品', '車両運搬具', '土地', '差入保証金',
+  '支払手形', '電子記録債務', '買掛金', '借入金', '未払金', '未払費用', '前受金', '前受収益', '所得税預り金',
+  '社会保険料預り金', '未払消費税', '未払法人税等', '資本金', '利益準備金', '繰越利益剰余金',
+]
+const bsOrder = (a: string) => {
+  const i = BS_ORDER.indexOf(BS_GROUP[a] ?? a)
+  return i === -1 ? BS_ORDER.length : i
 }
 const CONTRA_OF: Record<string, string> = {
   貸倒引当金: '売掛金',
@@ -282,9 +297,14 @@ const PL_NAME: Record<string, string> = { 仕入: '売上原価', 売上: '売�
 /** 損益計算書と貸借対照表。貸倒引当金は売掛金だけに設定している資料を前提とする。 */
 export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
   const r = computeClosing(ds)
+  if (r.netIncome < 0) throw new Error('buildStatements は当期純利益の資料だけに対応')
+  if (['受取手形', '電子記録債権'].some((a) => (r.balance.get(a) ?? 0) !== 0) && r.balance.has('貸倒引当金')) {
+    throw new Error('buildStatements の貸倒引当金は売掛金だけに設定した資料に対応')
+  }
   const pre = new Map(ds.preTB.map(([a, d, c]) => [a, (d ?? 0) - (c ?? 0)]))
   const changed = (a: string) => pre.get(a) !== r.balance.get(a)
   const live = r.accounts.filter((a) => r.balance.get(a) !== 0)
+  const bsLive = [...live].sort((a, b) => bsOrder(a) - bsOrder(b))
 
   // 損益計算書
   const expenses = live.filter((a) => kindOf(a) === 'expense')
@@ -312,7 +332,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
     if (g) add(groupSum, g, r.balance.get(a)!)
   }
   const shown = new Set<string>()
-  for (const a of live) {
+  for (const a of bsLive) {
     if (kindOf(a) !== 'asset') continue
     const v = r.balance.get(a)!
     const g = BS_GROUP[a]
@@ -335,7 +355,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
   const lgroup = new Map<string, number>()
   for (const a of live) if (kindOf(a) === 'liability' && BS_GROUP[a]) add(lgroup, BS_GROUP[a], -r.balance.get(a)!)
   const lshown = new Set<string>()
-  for (const a of live) {
+  for (const a of bsLive) {
     const k = kindOf(a)
     if (k !== 'liability' && k !== 'equity') continue
     const v = -r.balance.get(a)!
@@ -377,6 +397,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
       '損益計算書では「仕入」は「売上原価」、「売上」は「売上高」と表示する。',
       '貸借対照表では「繰越商品」は「商品」、前払○○は「前払費用」、未払○○は「未払費用」、前受○○は「前受収益」、未収○○は「未収収益」とまとめて表示する。',
       '繰越利益剰余金は決算整理前の残高に当期純利益を加えた額。',
+      '当座借越は貸借対照表では「借入金」に含めて表示する。',
       ...explanation(ds, r),
     ],
   }

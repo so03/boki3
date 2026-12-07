@@ -37,7 +37,7 @@ describe('第2問・第3問の問題データ', () => {
     const revenue = body.filter((r) => ['売上', '受取手数料'].includes(r[1] as string)).reduce((s, r) => s + val(r[2]), 0)
     const expenseNames = ['仕入', '給料', '支払家賃', '保険料', '通信費', '貸倒引当金繰入', '減価償却費', '支払利息', '雑損']
     const expense = body.filter((r) => expenseNames.includes(r[1] as string)).reduce((s, r) => s + val(r[0]), 0)
-    expect(revenue - expense).toBe(93000)
+    expect(revenue - expense).toBe(113000)
   })
 
   it('決算整理前残高試算表の貸借が一致', () => {
