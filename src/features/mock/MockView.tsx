@@ -112,10 +112,8 @@ export function MockView({ onExit }: Props) {
           wrongJournalIds: exam.part1.filter((_, i) => !journal[i]).map((q) => q.id),
         }
         setHistory((h) => [...h, record])
-        // 弱点記録には手を付けた問題だけを残す（未解答は模試の点数上は不正解）
-        setRecords((r) =>
-          exam.part1.reduce((acc, q, i) => (isDraftTouched(journalDrafts[i]) ? recordAnswer(acc, q.id, journal[i], at) : acc), r),
-        )
+        // 第1問は空欄も不正解として記録し、「間違えた問題」から解き直せるようにする（本試験でも空欄は0点）
+        setRecords((r) => exam.part1.reduce((acc, q, i) => recordAnswer(acc, q.id, journal[i], at), r))
         setWsRecords((rec) =>
           [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const]
             // 第2問・第3問も、手を付けていない問題は記録しない（最高点・解答回数を未着手の0点で汚さない）
@@ -287,7 +285,7 @@ function MockResult({ exam, graded, onExit }: { exam: MockExam; graded: Graded; 
           </tr>
         </tbody>
       </table>
-      <p className="muted small">第1問で間違えた問題は「間違えた問題」から解き直せます。</p>
+      <p className="muted small">第1問で間違えた問題（空欄を含む）は「間違えた問題」から解き直せます。</p>
       <button className="primary" onClick={onExit}>
         演習メニューへ
       </button>

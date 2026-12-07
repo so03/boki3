@@ -134,6 +134,8 @@ function explanation(ds: ClosingDataset, r: ClosingResult): string[] {
 }
 
 const num = (id: string, answer: number, group?: string): BlankCell => ({ id, kind: 'number', answer, group })
+/** 控除額の欄（「△8,000」「-8000」と書いても正解にする） */
+const deduction = (id: string, answer: number): BlankCell => ({ id, kind: 'number', answer, deduction: true })
 
 interface Meta {
   id: string
@@ -303,8 +305,10 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
   }
   const pre = new Map(ds.preTB.map(([a, d, c]) => [a, (d ?? 0) - (c ?? 0)]))
   const changed = (a: string) => pre.get(a) !== r.balance.get(a)
-  const live = r.accounts.filter((a) => r.balance.get(a) !== 0)
-  const bsLive = [...live].sort((a, b) => bsOrder(a) - bsOrder(b))
+  const live = r.accounts.filter((a) => (r.balance.get(a) ?? 0) !== 0)
+  // 繰越利益剰余金は整理前が0（または前T/Bにない）でも、当期純利益が加わるので貸借対照表に必ず載せる
+  const RE = '繰越利益剰余金'
+  const bsLive = [...live, ...(live.includes(RE) ? [] : [RE])].sort((a, b) => bsOrder(a) - bsOrder(b))
 
   // 損益計算書
   const expenses = live.filter((a) => kindOf(a) === 'expense')
@@ -345,7 +349,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
     const contra = Object.entries(CONTRA_OF).find(([, base]) => base === a)?.[0]
     const cv = contra ? -(r.balance.get(contra) ?? 0) : 0
     if (contra && cv > 0) {
-      assets.push([`${a}　${yen(v)}　${contra === '貸倒引当金' ? '貸倒引当金' : '減価償却累計額'} △`, num(`bs-${contra}`, cv)])
+      assets.push([`${a}　${yen(v)}　${contra === '貸倒引当金' ? '貸倒引当金' : '減価償却累計額'} △`, deduction(`bs-${contra}`, cv)])
       assets.push([`（${a}の純額）`, num(`bs-${a}純額`, v - cv)])
     } else {
       assets.push([a, changed(a) ? num(`bs-${a}`, v) : v])
@@ -358,7 +362,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
   for (const a of bsLive) {
     const k = kindOf(a)
     if (k !== 'liability' && k !== 'equity') continue
-    const v = -r.balance.get(a)!
+    const v = -(r.balance.get(a) ?? 0)
     const g = BS_GROUP[a]
     if (g) {
       if (lshown.has(g)) continue

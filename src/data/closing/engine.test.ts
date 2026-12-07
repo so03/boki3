@@ -74,6 +74,28 @@ describe('計算結果', () => {
     // 当座借越は借入金に含める
     expect(b['bs-借入金']).toBe(430000)
   })
+  it('財務諸表: 整理前の繰越利益剰余金が0でも、純利益を加えた行を載せて貸借が一致する', () => {
+    const ds: ClosingDataset = {
+      ...datasetB,
+      preTB: datasetB.preTB.flatMap(([a, d, c]): ClosingDataset['preTB'] =>
+        // 繰越利益剰余金を資本金に寄せて、前T/Bから外す
+        a === '繰越利益剰余金' ? [] : a === '資本金' ? [[a, d, (c ?? 0) + 554000]] : [[a, d, c]],
+      ),
+    }
+    const ws = buildStatements(ds, { id: 'x', title: 'x', topicId: 'statements' })
+    const b = Object.fromEntries(collectBlanks(ws).map((x) => [x.id, x.kind === 'number' ? x.answer : 0]))
+    expect(b['bs-繰越利益剰余金']).toBe(55300)
+    expect(b['bs-資産合計']).toBe(b['bs-負債純資産合計'])
+  })
+
+  it('貸借対照表の控除額（△）の欄だけが△付きの記入を受け付ける', () => {
+    const ws = buildStatements(datasetB, { id: 'x', title: 'x', topicId: 'statements' })
+    const blanks = collectBlanks(ws).filter((x) => x.kind === 'number')
+    expect(blanks.filter((x) => x.kind === 'number' && x.deduction).map((x) => x.id).sort()).toEqual(
+      blanks.filter((x) => x.id === 'bs-貸倒引当金' || x.id.endsWith('減価償却累計額')).map((x) => x.id).sort(),
+    )
+  })
+
   it('貸借対照表は 流動→固定、負債→純資産 の順', () => {
     const ws = buildStatements(datasetB, { id: 'x', title: 'x', topicId: 'statements' })
     const t = ws.blocks.filter((x) => x.type === 'table').at(-1)!
