@@ -75,7 +75,8 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
                 .map((t) => (
                   <TaskItem
                     key={t.id}
-                    task={{ ...t, title: `${formatShort(d.date)} ${t.title}` }}
+                    task={t}
+                    prefix={formatShort(d.date)}
                     done={false}
                     onToggle={() => onToggle(t.id)}
                     onDrill={onDrill} onLesson={onLesson}

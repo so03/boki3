@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  mergeLessonsRead,
   mergeMockRecords,
   mergeRecords,
   mergeSnapshots,
@@ -108,5 +109,15 @@ describe('mergeSnapshots（計画の整合）', () => {
   it('同期先にある未知のキーは消さない', () => {
     const remote = { version: 1 as const, data: { notes: 'x' } as Snapshot['data'], updatedAt: {} }
     expect(mergeSnapshots({ version: 1, data: {}, updatedAt: {} }, remote).data).toEqual({ notes: 'x' })
+  })
+})
+
+describe('mergeLessonsRead', () => {
+  it('両方の端末の読了を残し、同じ章は早い日付を採用する', () => {
+    expect(mergeLessonsRead({ basics: '2026-12-08', cash: '2026-12-09' }, { cash: '2026-12-08', closing: '2026-12-10' })).toEqual({
+      basics: '2026-12-08',
+      cash: '2026-12-08',
+      closing: '2026-12-10',
+    })
   })
 })
