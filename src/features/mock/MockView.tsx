@@ -51,13 +51,27 @@ function grade(
   }
 }
 
+function isMockRecord(v: unknown): v is MockRecord {
+  if (typeof v !== 'object' || v === null) return false
+  const r = v as Record<string, unknown>
+  return (
+    ['part1', 'part2', 'part3', 'total', 'seconds'].every((k) => typeof r[k] === 'number') &&
+    typeof r.passed === 'boolean' &&
+    typeof r.at === 'string' &&
+    Array.isArray(r.wrongJournalIds)
+  )
+}
+
+/** 今もある問題だけに絞る（問題が削除・変更された古い記録のため） */
+const existingIds = (ids: string[] | undefined) => (ids ?? []).filter((id) => journalQuestions.some((q) => q.id === id))
+
 /** 保存した採点結果から結果画面を作り直す（問題が変わっていたら復元しない） */
 function restoreGraded(session: string | undefined): { exam: MockExam; graded: Graded } | null {
   const saved = loadMockResult(session)
   if (!saved) return null
   const { part1Ids, part2Ids, part3Id, drafts, wsAnswers, record } = saved
   if (!Array.isArray(part1Ids) || !Array.isArray(part2Ids) || !Array.isArray(drafts) || drafts.length !== part1Ids.length) return null
-  if (typeof wsAnswers !== 'object' || wsAnswers === null || typeof record !== 'object' || record === null) return null
+  if (typeof wsAnswers !== 'object' || wsAnswers === null || !isMockRecord(record)) return null
   const part1 = part1Ids.map((id) => journalQuestions.find((q) => q.id === id))
   const part2 = part2Ids.map((id) => worksheets.find((w) => w.id === id))
   const part3 = worksheets.find((w) => w.id === part3Id)
@@ -66,7 +80,7 @@ function restoreGraded(session: string | undefined): { exam: MockExam; graded: G
   try {
     return {
       exam,
-      graded: { ...grade(exam, drafts as JournalDraft[], wsAnswers as Record<string, WorksheetAnswers>), record: record as MockRecord },
+      graded: { ...grade(exam, drafts as JournalDraft[], wsAnswers as Record<string, WorksheetAnswers>), record },
     }
   } catch {
     return null
@@ -128,9 +142,9 @@ export function MockView({ session, onExit, onRetry }: Props) {
                     </td>
                     <td className="num">{formatClock(h.seconds)}</td>
                     <td>
-                      {h.wrongJournalIds?.length > 0 && (
-                        <button className="link small" onClick={() => onRetry(h.wrongJournalIds)}>
-                          {h.wrongJournalIds.length}問
+                      {existingIds(h.wrongJournalIds).length > 0 && (
+                        <button className="link small" onClick={() => onRetry(existingIds(h.wrongJournalIds))}>
+                          {existingIds(h.wrongJournalIds).length}問
                         </button>
                       )}
                     </td>

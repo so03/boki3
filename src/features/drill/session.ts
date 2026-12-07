@@ -33,6 +33,7 @@ export interface SavedSession {
 
 export const SESSION_PREFIX = 'boki3:drillSession:'
 const LIST_KEY = SESSION_PREFIX + '_list'
+const MOCK_LIST_KEY = SESSION_PREFIX + '_mockList'
 /** 保存しておく演習の数（タブを開いたまま何度も演習を始めても増え続けないように） */
 const MAX_SESSIONS = 10
 
@@ -46,14 +47,14 @@ function loadSession(session: string | undefined): unknown {
   }
 }
 
-function saveEntry(key: string, value: unknown) {
+function saveEntry(key: string, value: unknown, listKey = LIST_KEY) {
   try {
     sessionStorage.setItem(SESSION_PREFIX + key, JSON.stringify(value))
-    const raw = sessionStorage.getItem(LIST_KEY)
+    const raw = sessionStorage.getItem(listKey)
     const list = (raw ? (JSON.parse(raw) as string[]) : []).filter((s) => s !== key)
     list.push(key)
     for (const old of list.splice(0, Math.max(0, list.length - MAX_SESSIONS))) sessionStorage.removeItem(SESSION_PREFIX + old)
-    sessionStorage.setItem(LIST_KEY, JSON.stringify(list))
+    sessionStorage.setItem(listKey, JSON.stringify(list))
   } catch {
     // 保存できなければ復元をあきらめる
   }
@@ -76,7 +77,8 @@ export interface SavedMock<Draft, Answers, Record> {
 const mockKey = (session: string) => `mock:${session}`
 
 export function saveMockResult<D, A, R>(session: string | undefined, saved: SavedMock<D, A, R>) {
-  if (session) saveEntry(mockKey(session), saved)
+  // 解き直しの演習を何度しても模試の結果が押し出されないよう、演習とは別に数える
+  if (session) saveEntry(mockKey(session), saved, MOCK_LIST_KEY)
 }
 
 export function loadMockResult(session: string | undefined): Partial<SavedMock<unknown, unknown, unknown>> | null {
