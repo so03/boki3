@@ -67,3 +67,16 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .settings { display: grid; gap: 0.75rem; max-width: 360px; }
 .settings label { display: grid; gap: 0.2rem; }
 .settings input { font: inherit; padding: 0.3rem; }
+.ws-table { border-collapse: collapse; margin: 0.75rem 0; font-size: 0.9rem; }
+.ws-table caption { font-weight: bold; text-align: left; padding: 0.25rem 0; }
+.ws-table th, .ws-table td { border: 1px solid var(--border); padding: 0.2rem 0.4rem; }
+.ws-table th { background: var(--subtle); font-weight: normal; font-size: 0.85rem; }
+.ws-table td.num { text-align: right; }
+.ws-table input.amount { width: 7.5rem; font: inherit; text-align: right; box-sizing: border-box; }
+.ws-table select { font: inherit; }
+.ws-list { padding-left: 1.2rem; font-size: 0.92rem; }
+.cloze { line-height: 2.2; }
+.blank { display: inline-flex; align-items: center; gap: 0.25rem; }
+.blank.ok input, .blank.ok select { outline: 2px solid var(--ok); }
+.blank.ng input, .blank.ng select { outline: 2px solid var(--ng); }
+.correction { color: var(--ng); font-size: 0.85rem; font-weight: bold; white-space: nowrap; }

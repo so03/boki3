@@ -11,8 +11,15 @@ describe('drillFor', () => {
     expect(drillFor(tasks.find((t) => t.title === '間違えた問題の復習')!)).toEqual({ mode: 'wrong' })
     expect(drillFor(tasks.find((t) => t.title.startsWith('第1問'))!)).toEqual({ mode: 'random', count: 15 })
   })
-  it('問題がない論点・模試は演習ボタンなし', () => {
-    expect(drillFor(tasks.find((t) => t.kind === 'learn' && t.topicId === 'trial-balance')!)).toBeNull()
+  it('第2問・第3問対策と試算表は表形式の問題へ', () => {
+    expect(drillFor(tasks.find((t) => t.title.startsWith('第2問'))!)).toEqual({ mode: 'worksheet', part: '第2問' })
+    expect(drillFor(tasks.find((t) => t.title.startsWith('第3問'))!)).toEqual({ mode: 'worksheet', part: '第3問', id: 'q3-fs-1' })
+    expect(drillFor(tasks.find((t) => t.kind === 'learn' && t.topicId === 'trial-balance')!)).toEqual({
+      mode: 'worksheet',
+      part: '第3問',
+    })
+  })
+  it('模試は演習ボタンなし', () => {
     expect(drillFor(tasks.find((t) => t.kind === 'mock')!)).toBeNull()
   })
 })

@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
 import { findTopic, topics } from '../../data/topics'
+import { worksheets } from '../../data/worksheets'
 import { useStoredState } from '../../lib/storage'
+import type { Worksheet } from '../../lib/worksheet'
+import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
+import { WorksheetForm } from '../worksheet/WorksheetForm'
 import { JournalForm } from './JournalForm'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
@@ -9,6 +13,7 @@ export type DrillRequest =
   | { mode: 'topic'; topicId: string }
   | { mode: 'wrong' }
   | { mode: 'random'; count: number }
+  | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
 
 function shuffle<T>(items: T[]): T[] {
   const a = [...items]
@@ -28,6 +33,8 @@ function pickQuestions(req: DrillRequest, records: Records): JournalQuestion[] {
       return shuffle(wrongQuestions(journalQuestions, records))
     case 'random':
       return pickWeighted(journalQuestions, records, req.count)
+    case 'worksheet':
+      return []
   }
 }
 
@@ -39,6 +46,8 @@ function sessionTitle(req: DrillRequest): string {
       return '間違えた問題の復習'
     case 'random':
       return `仕訳${req.count}問（弱点優先）`
+    case 'worksheet':
+      return `${req.part}形式`
   }
 }
 
@@ -49,6 +58,44 @@ interface Props {
 
 export function DrillView({ request, onRequest }: Props) {
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
+  const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
+
+  if (request?.mode === 'worksheet') {
+    const ws = request.id ? worksheets.find((w) => w.id === request.id) : undefined
+    if (ws) {
+      return (
+        <section>
+          <div className="session-head">
+            <h2>
+              {ws.part}：{ws.title}
+            </h2>
+            <button className="link" onClick={() => onRequest({ mode: 'worksheet', part: ws.part })}>
+              中断
+            </button>
+          </div>
+          <WorksheetForm
+            key={ws.id}
+            worksheet={ws}
+            onGraded={(r) => setWsRecords((rec) => recordWorksheet(rec, ws.id, r.score, new Date().toISOString()))}
+            onDone={() => onRequest({ mode: 'worksheet', part: ws.part })}
+            doneLabel="問題一覧へ"
+          />
+        </section>
+      )
+    }
+    return (
+      <section>
+        <div className="session-head">
+          <h2>{request.part}形式の問題</h2>
+          <button className="link" onClick={() => onRequest(null)}>
+            演習メニューへ
+          </button>
+        </div>
+        <WorksheetList part={request.part} records={wsRecords} onOpen={(id) => onRequest({ ...request, id })} />
+      </section>
+    )
+  }
+
   if (request) {
     return (
       <DrillSession
@@ -66,7 +113,7 @@ export function DrillView({ request, onRequest }: Props) {
   const wrongCount = wrongQuestions(journalQuestions, records).length
   return (
     <section>
-      <h2>論点別演習（仕訳）</h2>
+      <h2>演習</h2>
       <div className="actions">
         <button className="primary" onClick={() => onRequest({ mode: 'random', count: 15 })}>
           第1問形式：15問（弱点優先）
@@ -75,6 +122,12 @@ export function DrillView({ request, onRequest }: Props) {
           間違えた問題（{wrongCount}問）
         </button>
       </div>
+      <h3>第2問・第3問形式</h3>
+      <WorksheetList records={wsRecords} onOpen={(id) => {
+        const ws = worksheets.find((w) => w.id === id)!
+        onRequest({ mode: 'worksheet', part: ws.part, id })
+      }} />
+      <h3>論点別（仕訳）</h3>
       <ul className="topic-list">
         {topics.map((t) => {
           const qs = journalQuestions.filter((q) => q.topicId === t.id)
@@ -160,5 +213,37 @@ function DrillSession({ title, questions, onAnswered, onExit }: SessionProps) {
         onNext={() => setIndex((i) => i + 1)}
       />
     </section>
+  )
+}
+
+function WorksheetList({
+  part,
+  records,
+  onOpen,
+}: {
+  part?: Worksheet['part']
+  records: WorksheetRecords
+  onOpen: (id: string) => void
+}) {
+  const list = part ? worksheets.filter((w) => w.part === part) : worksheets
+  return (
+    <ul className="topic-list">
+      {list.map((w) => {
+        const r = records[w.id]
+        return (
+          <li key={w.id}>
+            <div>
+              <div className="topic-name">
+                {w.part}：{w.title}
+              </div>
+              <div className="muted small">
+                {w.maxScore}点満点 ／ {r ? `最高 ${r.bestScore}点（${r.attempts}回）` : '未着手'}
+              </div>
+            </div>
+            <button onClick={() => onOpen(w.id)}>解く</button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
