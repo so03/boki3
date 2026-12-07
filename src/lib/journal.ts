@@ -24,6 +24,15 @@ export function parseAmount(raw: string): number {
   return /^\d+$/.test(normalized) ? Number(normalized) : Number.NaN
 }
 
+/**
+ * 入力欄の表示用に桁区切りで整形する（例: '50000' → '50,000'）。
+ * 金額として読めない入力はそのまま返す。
+ */
+export function formatAmountInput(raw: string): string {
+  const v = parseAmount(raw)
+  return Number.isNaN(v) ? raw : v.toLocaleString('ja-JP')
+}
+
 /** 科目が選ばれている行だけを JournalLine にする。 */
 export function toLines(inputs: JournalInputLine[]): JournalLine[] {
   return inputs

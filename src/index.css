@@ -52,8 +52,6 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .question-text { font-size: 1.05rem; padding: 0.75rem; background: var(--subtle); border-radius: 6px; }
 .table-wrap { overflow-x: auto; }
 .journal-table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; table-layout: fixed; }
-.journal-table col.acc { width: 32%; }
-.journal-table col.amt { width: 18%; }
 .journal-table th, .journal-table td { border: 1px solid var(--border); padding: 0.25rem; }
 .journal-table th { background: var(--subtle); }
 .journal-table select { width: 100%; font: inherit; font-size: 0.9rem; }
@@ -112,3 +110,14 @@ details.review summary { cursor: pointer; }
 .ws-table.wide th, .ws-table.wide td:not(:first-child) { white-space: nowrap; }
 .ws-table.wide td:first-child { min-width: 7em; }
 .ws-table.wide input.amount { width: 5.5rem; }
+.journal-input { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin: 0.75rem 0; }
+.journal-input .journal-side { flex: 1 1 300px; margin: 0; }
+.journal-side col.acc { width: 58%; }
+.journal-side col.amt { width: 42%; }
+.journal-table input.amount { font-variant-numeric: tabular-nums; padding: 0.25rem 0.3rem; }
+@media (max-width: 640px) {
+  /* iOS で入力時に画面が拡大されないよう 16px 以上にする */
+  .journal-table select, .journal-table input.amount, .ws-table input.amount, .ws-table select { font-size: 16px; }
+  .journal-input .journal-side + .journal-side { margin-top: 0.5rem; }
+  .ws-table input.amount, .ws-table.wide input.amount { width: 7rem; }
+}

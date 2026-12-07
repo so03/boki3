@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AmountInput } from '../drill/AmountInput'
 import {
   gradeWorksheet,
   isBlank,
@@ -33,13 +34,11 @@ export function WorksheetBody({ worksheet, answers, onChange: set, result = null
       case 'number':
         return (
           <span className={`blank ${state}`}>
-            <input
-              aria-label={b.id}
-              inputMode="numeric"
-              className="amount"
+            <AmountInput
+              label={b.id}
               disabled={!!result}
               value={(answers[b.id] as string) ?? ''}
-              onChange={(e) => set(b.id, e.target.value)}
+              onChange={(v) => set(b.id, v)}
             />
             {correction}
           </span>

@@ -1,5 +1,6 @@
 import type { JournalQuestion } from '../../data/journalQuestions'
 import type { JournalInputLine } from '../../lib/journal'
+import { AmountInput } from './AmountInput'
 
 export const JOURNAL_ROWS = 4
 export interface JournalDraft {
@@ -23,64 +24,57 @@ export function JournalInputTable({
   const update = (side: 'debit' | 'credit', i: number, patch: Partial<JournalInputLine>) =>
     onChange({ ...value, [side]: value[side].map((r, j) => (j === i ? { ...r, ...patch } : r)) })
 
-  const cell = (side: 'debit' | 'credit', i: number) => {
-    const row = value[side][i]
-    const label = side === 'debit' ? '借方' : '貸方'
+  const side = (key: 'debit' | 'credit') => {
+    const label = key === 'debit' ? '借方' : '貸方'
     return (
-      <>
-        <td>
-          <select
-            aria-label={`${label}科目${i + 1}`}
-            value={row.account}
-            disabled={disabled}
-            onChange={(e) => update(side, i, { account: e.target.value })}
-          >
-            <option value="">—</option>
-            {question.accounts.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </td>
-        <td>
-          <input
-            aria-label={`${label}金額${i + 1}`}
-            inputMode="numeric"
-            className="amount"
-            value={row.amount}
-            disabled={disabled}
-            onChange={(e) => update(side, i, { amount: e.target.value })}
-          />
-        </td>
-      </>
-    )
-  }
-
-  return (
-    <div className="table-wrap">
-      <table className="journal-table">
+      <table className="journal-table journal-side">
         <colgroup>
-          <col className="acc" />
-          <col className="amt" />
           <col className="acc" />
           <col className="amt" />
         </colgroup>
         <thead>
           <tr>
-            <th colSpan={2}>借方</th>
-            <th colSpan={2}>貸方</th>
+            <th colSpan={2}>{label}</th>
           </tr>
         </thead>
         <tbody>
-          {Array.from({ length: JOURNAL_ROWS }, (_, i) => (
+          {value[key].map((row, i) => (
             <tr key={i}>
-              {cell('debit', i)}
-              {cell('credit', i)}
+              <td>
+                <select
+                  aria-label={`${label}科目${i + 1}`}
+                  value={row.account}
+                  disabled={disabled}
+                  onChange={(e) => update(key, i, { account: e.target.value })}
+                >
+                  <option value="">—</option>
+                  {question.accounts.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <AmountInput
+                  label={`${label}金額${i + 1}`}
+                  value={row.amount}
+                  disabled={disabled}
+                  onChange={(v) => update(key, i, { amount: v })}
+                />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+    )
+  }
+
+  // 広い画面では借方・貸方を左右に、スマホでは上下に並べて金額欄を広く取る
+  return (
+    <div className="journal-input">
+      {side('debit')}
+      {side('credit')}
     </div>
   )
 }
