@@ -3,7 +3,7 @@ import { journalQuestions, type JournalQuestion } from '../../data/journalQuesti
 import { findTopic, topics } from '../../data/topics'
 import { useStoredState } from '../../lib/storage'
 import { JournalForm } from './JournalForm'
-import { recordAnswer, topicStats, wrongQuestions, type Records } from './records'
+import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
 export type DrillRequest =
   | { mode: 'topic'; topicId: string }
@@ -22,11 +22,12 @@ function shuffle<T>(items: T[]): T[] {
 function pickQuestions(req: DrillRequest, records: Records): JournalQuestion[] {
   switch (req.mode) {
     case 'topic':
-      return journalQuestions.filter((q) => q.topicId === req.topicId)
+      // 論点別は弱点を先に、全問出す
+      return pickWeighted(journalQuestions.filter((q) => q.topicId === req.topicId), records, Infinity)
     case 'wrong':
       return shuffle(wrongQuestions(journalQuestions, records))
     case 'random':
-      return shuffle(journalQuestions).slice(0, req.count)
+      return pickWeighted(journalQuestions, records, req.count)
   }
 }
 
@@ -37,7 +38,7 @@ function sessionTitle(req: DrillRequest): string {
     case 'wrong':
       return '間違えた問題の復習'
     case 'random':
-      return `仕訳ランダム${req.count}問`
+      return `仕訳${req.count}問（弱点優先）`
   }
 }
 
@@ -68,7 +69,7 @@ export function DrillView({ request, onRequest }: Props) {
       <h2>論点別演習（仕訳）</h2>
       <div className="actions">
         <button className="primary" onClick={() => onRequest({ mode: 'random', count: 15 })}>
-          第1問形式：ランダム15問
+          第1問形式：15問（弱点優先）
         </button>
         <button disabled={wrongCount === 0} onClick={() => onRequest({ mode: 'wrong' })}>
           間違えた問題（{wrongCount}問）
