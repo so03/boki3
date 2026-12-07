@@ -102,9 +102,10 @@ async function syncOnce() {
   setStatus({ syncing: true })
   try {
     if (Date.now() - gistCheckedAt > GIST_CHECK_INTERVAL_MS) {
-      const oldest = await findSyncGist(config.token)
-      if (stale()) return
       gistCheckedAt = Date.now()
+      // 一覧を読めなくても、いま使っている Gist での同期は続ける（次の確認は間隔をあけてから）
+      const oldest = await findSyncGist(config.token).catch(() => null)
+      if (stale()) return
       if (oldest && oldest !== config.gistId) {
         // 別の端末が先に作った Gist に乗り換える。この端末のデータは下の同期でそちらに合わせられる
         config = { ...config, gistId: oldest }

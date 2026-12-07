@@ -178,8 +178,9 @@ describe('mergeDone', () => {
     expect(mergeDone({}, at, { t1: '2026-12-07' }, at, true)).toEqual({})
   })
 
-  it('付け外しの日時がない（以前の版の）チェックは、どちらかで付いていれば残す', () => {
-    expect(mergeDone({ t1: true }, {}, { t2: '2026-12-07' }, {})).toEqual({ t1: true, t2: '2026-12-07' })
+  it('付け外しの日時がない（以前の版の）チェックは、チェック状況全体を後から変更した方を採用する', () => {
+    expect(mergeDone({ t1: true }, {}, {}, {}, false)).toEqual({})
+    expect(mergeDone({ t1: true }, {}, {}, {}, true)).toEqual({ t1: true })
   })
 })
 

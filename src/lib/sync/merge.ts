@@ -111,9 +111,8 @@ export type DoneChangedAt = Record<string, string>
 /**
  * 計画のチェック状況をタスクごとに合わせる。
  * - 付け外しした日時が分かるタスクは、最後に付け外しした方を採用する（外したチェックも正しく伝わる）
- * - 日時が同じなのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
- *   チェック状況全体を後から変更した方（aWins）を採用する
- * - どちらにも日時がない（以前の版で付けた）タスクは、どちらかで付いていれば完了とする
+ * - 日時が同じ（どちらにもない場合を含む）なのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
+ *   以前と同じくチェック状況全体を後から変更した方（aWins）を採用する
  */
 export function mergeDone(a: DoneMap, aAt: DoneChangedAt, b: DoneMap, bAt: DoneChangedAt, aWins = true): DoneMap {
   const out: DoneMap = {}
@@ -121,8 +120,7 @@ export function mergeDone(a: DoneMap, aAt: DoneChangedAt, b: DoneMap, bAt: DoneC
     const x = aAt[id]
     const y = bAt[id]
     let v: DoneMap[string] | undefined
-    if (!x && !y) v = a[id] ?? b[id]
-    else if (x === y) v = !a[id] === !b[id] ? a[id] : aWins ? a[id] : b[id]
+    if (x === y) v = !a[id] === !b[id] ? a[id] : aWins ? a[id] : b[id]
     else v = (x ?? '') > (y ?? '') ? a[id] : b[id]
     if (v) out[id] = v
   }

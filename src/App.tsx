@@ -132,8 +132,12 @@ export default function App() {
             settings={settings}
             onSave={(s) => {
               if (s.startDate !== settings.startDate || s.examDate !== settings.examDate) {
+                // 外したチェックも日時を残し、同期で別の端末の古いチェックが戻ってこないようにする
+                setDoneChangedAt((c) => {
+                  const at = nextChangedAt(c)
+                  return Object.fromEntries([...Object.keys(c), ...Object.keys(done)].map((id) => [id, at]))
+                })
                 setDone({})
-                setDoneChangedAt({})
               }
               setSettings(s)
             }}
