@@ -93,3 +93,20 @@ describe('stableStringify', () => {
     expect(stableStringify({ b: 1, a: [{ d: 2, c: 3 }] })).toBe(stableStringify({ a: [{ c: 3, d: 2 }], b: 1 }))
   })
 })
+
+describe('mergeSnapshots（計画の整合）', () => {
+  const plan = (examDate: string) => ({ startDate: '2026-12-07', examDate, minutesPerDay: 120 })
+
+  it('計画の日付が違えば、採用した設定と同じ側のチェック状況を使う', () => {
+    const local = { version: 1 as const, data: { settings: plan('2027-01-10'), done: {} }, updatedAt: { settings: '2026-12-08', done: '2026-12-08' } }
+    const remote = { version: 1 as const, data: { settings: plan('2027-01-06'), done: { old: true } }, updatedAt: { settings: '2026-12-01', done: '2026-12-09' } }
+    const m = mergeSnapshots(local, remote)
+    expect(m.data.settings).toEqual(plan('2027-01-10'))
+    expect(m.data.done).toEqual({})
+  })
+
+  it('同期先にある未知のキーは消さない', () => {
+    const remote = { version: 1 as const, data: { notes: 'x' } as Snapshot['data'], updatedAt: {} }
+    expect(mergeSnapshots({ version: 1, data: {}, updatedAt: {} }, remote).data).toEqual({ notes: 'x' })
+  })
+})

@@ -8,7 +8,7 @@ import { TodayView } from './features/plan/TodayView'
 import { SettingsView } from './features/settings/SettingsView'
 import { AnalyticsView } from './features/analytics/AnalyticsView'
 import { confirmLeaveExam } from './features/mock/guard'
-import { startAutoSync } from './lib/sync/sync'
+import { disconnect, startAutoSync } from './lib/sync/sync'
 
 type Tab = 'today' | 'plan' | 'drill' | 'analytics' | 'settings'
 
@@ -101,13 +101,13 @@ export default function App() {
         {tab === 'analytics' && <AnalyticsView plan={plan} done={done} todayDate={todayDate} onDrill={openDrill} />}
         {tab === 'settings' && (
           <SettingsView
-            key={JSON.stringify(settings)}
             settings={settings}
             onSave={(s) => {
               if (s.startDate !== settings.startDate || s.examDate !== settings.examDate) setDone({})
               setSettings(s)
             }}
             onReset={() => {
+              disconnect()
               clearStored()
               window.location.reload()
             }}

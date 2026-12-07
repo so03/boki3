@@ -61,6 +61,9 @@ function applyLocal(local: Snapshot, merged: Snapshot) {
   }
 }
 
+/** 接続・解除・データ削除のたびに増やし、実行中の同期が古い接続のまま結果を反映しないようにする */
+let generation = 0
+
 let running: Promise<void> | null = null
 let again = false
 
@@ -86,9 +89,12 @@ export function syncNow(): Promise<void> {
 async function syncOnce() {
   const config = loadConfig()
   if (!config) return
+  const gen = generation
+  const stale = () => gen !== generation
   setStatus({ syncing: true })
   try {
     const text = await readSyncGist(config.token, config.gistId)
+    if (stale()) return
     const remote = text ? parseSnapshot(text) : emptySnapshot()
     // 通信中の変更も取りこぼさないよう、ローカルは通信後に読む
     const local = localSnapshot()
@@ -96,8 +102,10 @@ async function syncOnce() {
     applyLocal(local, merged)
     if (stableStringify(merged) !== stableStringify(remote))
       await writeSyncGist(config.token, config.gistId, JSON.stringify(merged))
+    if (stale()) return
     setStatus({ syncing: false, lastSyncedAt: new Date().toISOString(), error: undefined })
   } catch (e) {
+    if (stale()) return
     setStatus({ syncing: false, error: e instanceof Error ? e.message : String(e) })
   }
 }
@@ -117,14 +125,16 @@ export async function connect(token: string): Promise<void> {
     for (const key of SYNC_KEYS) if (snap.data[key] !== undefined) snap.updatedAt[key] ??= now
     gistId = await createSyncGist(token, JSON.stringify(snap))
   }
+  generation++
   saveStored<SyncConfig>(CONFIG_KEY, { token, gistId })
   setStatus({ connected: true, error: undefined })
   await syncNow()
 }
 
 export function disconnect(): void {
+  generation++
   saveStored(CONFIG_KEY, null)
-  setStatus({ connected: false, lastSyncedAt: undefined, error: undefined })
+  setStatus({ connected: false, syncing: false, lastSyncedAt: undefined, error: undefined })
 }
 
 const DEBOUNCE_MS = 3000

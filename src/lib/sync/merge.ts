@@ -77,6 +77,12 @@ export function mergeMockRecords(a: MockRecord[], b: MockRecord[]): MockRecord[]
   return [...byAt.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))
 }
 
+/** 同じ計画（開始日・受験日が同じ）か。設定が片方にしかなければ同じとみなす */
+function samePlan(a: unknown, b: unknown): boolean {
+  if (!isObject(a) || !isObject(b)) return true
+  return a.startDate === b.startDate && a.examDate === b.examDate
+}
+
 function laterOf(a: string | undefined, b: string | undefined): string | undefined {
   if (!a) return b
   if (!b) return a
@@ -90,6 +96,14 @@ function laterOf(a: string | undefined, b: string | undefined): string | undefin
  */
 export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
   const out = emptySnapshot()
+  // 新しい版のアプリが追加したキーは消さずに残す
+  const known = new Set<string>(SYNC_KEYS)
+  for (const [key, v] of Object.entries(remote.data) as [SyncKey, unknown][]) {
+    if (known.has(key)) continue
+    out.data[key] = v
+    if (remote.updatedAt[key]) out.updatedAt[key] = remote.updatedAt[key]
+  }
+  const settingsFromLocal = (local.updatedAt.settings ?? '') >= (remote.updatedAt.settings ?? '')
   for (const key of SYNC_KEYS) {
     const l = local.data[key]
     const r = remote.data[key]
@@ -103,6 +117,9 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
       value = mergeWorksheetRecords(l as WorksheetRecords, r as WorksheetRecords)
     else if (key === 'mockRecords' && Array.isArray(l) && Array.isArray(r))
       value = mergeMockRecords(l as MockRecord[], r as MockRecord[])
+    else if (key === 'done' && !samePlan(local.data.settings, remote.data.settings))
+      // 試験日・開始日が違えば計画が別物なので、採用した設定と同じ側のチェック状況を使う
+      value = settingsFromLocal ? l : r
     else value = (lAt ?? '') >= (rAt ?? '') ? l : r // 同時刻・どちらも不明ならこの端末を優先
     if (value === undefined) continue
     out.data[key] = value

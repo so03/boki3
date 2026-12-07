@@ -3,6 +3,10 @@ import { isValidDate } from '../../lib/date'
 import type { PlanSettings } from '../plan/generatePlan'
 import { SyncSection } from './SyncSection'
 
+function sameSettings(a: PlanSettings, b: PlanSettings): boolean {
+  return a.startDate === b.startDate && a.examDate === b.examDate && a.minutesPerDay === b.minutesPerDay
+}
+
 /** 出題区分が改定される最初の日 */
 const SYLLABUS_CHANGE = '2027-04-01'
 
@@ -15,6 +19,12 @@ interface Props {
 export function SettingsView({ settings, onSave, onReset }: Props) {
   const [draft, setDraft] = useState(settings)
   const [saved, setSaved] = useState(false)
+  // 他の端末から設定が同期されたら、編集中でなければフォームに反映する
+  const [base, setBase] = useState(settings)
+  if (settings !== base) {
+    setBase(settings)
+    if (sameSettings(draft, base)) setDraft(settings)
+  }
   const change = (next: PlanSettings) => {
     setDraft(next)
     setSaved(false)

@@ -30,6 +30,10 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   }
   if (!res.ok) {
     if (res.status === 401) throw new GistError('トークンが無効か期限切れです。新しいトークンで接続し直してください。', 401)
+    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')
+      throw new GistError('GitHubへのアクセスが一時的に制限されています。しばらくしてから同期してください。', 403)
+    if (res.status === 404 && path.startsWith('/gists/'))
+      throw new GistError('同期先のGistが見つかりません。同期を解除してから接続し直してください。', 404)
     if (res.status === 403 || res.status === 404)
       throw new GistError('Gistにアクセスできません。トークンに「gist」の権限があるか確認してください。', res.status)
     throw new GistError(`GitHubとの通信でエラーが発生しました（${res.status}）`, res.status)
@@ -44,18 +48,18 @@ interface GistFile {
 }
 interface Gist {
   id: string
+  created_at: string
   files: Record<string, GistFile>
 }
 
-/** 自分のGistから同期用ファイルを含むものを探す */
+/** 自分のGistから同期用ファイルを含むものを探す。複数あれば最も古いものを使う（どの端末でも同じものを選ぶため）。 */
 export async function findSyncGist(token: string): Promise<string | null> {
-  for (let page = 1; page <= 10; page++) {
+  let found: Gist | null = null
+  for (let page = 1; ; page++) {
     const list = await call<Gist[]>(token, `/gists?per_page=100&page=${page}`)
-    const hit = list.find((g) => GIST_FILE in g.files)
-    if (hit) return hit.id
-    if (list.length < 100) return null
+    for (const g of list) if (GIST_FILE in g.files && (!found || g.created_at < found.created_at)) found = g
+    if (list.length < 100) return found?.id ?? null
   }
-  return null
 }
 
 export async function createSyncGist(token: string, content: string): Promise<string> {
