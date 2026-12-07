@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectBlanks, gradeWorksheet, type Worksheet } from './worksheet'
+import { collectBlanks, gradeWorksheet, isWorksheetTouched, type Worksheet } from './worksheet'
 
 const ws: Worksheet = {
   id: 't',
@@ -44,4 +44,13 @@ describe('gradeWorksheet', () => {
     expect(gradeWorksheet(z, { z: '5' }).score).toBe(0)
   })
   it('未解答は0点', () => expect(gradeWorksheet(ws, {}).score).toBe(0))
+})
+
+describe('isWorksheetTouched', () => {
+  it('空欄・空白・未チェックだけなら未着手とみなす', () => {
+    expect(isWorksheetTouched(undefined)).toBe(false)
+    expect(isWorksheetTouched({ a: '', b: '  ', c: false })).toBe(false)
+    expect(isWorksheetTouched({ a: '100' })).toBe(true)
+    expect(isWorksheetTouched({ c: true })).toBe(true)
+  })
 })

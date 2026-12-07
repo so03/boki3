@@ -64,6 +64,13 @@ function applyLocal(local: Snapshot, merged: Snapshot) {
 /** 接続・解除・データ削除のたびに増やし、実行中の同期が古い接続のまま結果を反映しないようにする */
 let generation = 0
 
+/**
+ * 起動後に一度、使っている同期用Gistが最も古いものかを確かめる。
+ * 2台で同時に接続すると Gist が2つできることがあり、作成直後は一覧に出ないこともあるので、
+ * 接続時だけでなく起動のたびに確かめて、どの端末も最も古い方に揃える。
+ */
+let gistChecked = false
+
 let running: Promise<void> | null = null
 let again = false
 
@@ -87,12 +94,22 @@ export function syncNow(): Promise<void> {
 }
 
 async function syncOnce() {
-  const config = loadConfig()
+  let config = loadConfig()
   if (!config) return
   const gen = generation
   const stale = () => gen !== generation
   setStatus({ syncing: true })
   try {
+    if (!gistChecked) {
+      const oldest = await findSyncGist(config.token)
+      if (stale()) return
+      gistChecked = true
+      if (oldest && oldest !== config.gistId) {
+        // 別の端末が先に作った Gist に乗り換える。この端末のデータは下の同期でそちらに合わせられる
+        config = { ...config, gistId: oldest }
+        saveStored<SyncConfig>(CONFIG_KEY, config)
+      }
+    }
     const text = await readSyncGist(config.token, config.gistId)
     if (stale()) return
     const remote = text ? parseSnapshot(text) : emptySnapshot()
@@ -123,7 +140,9 @@ export async function connect(token: string): Promise<void> {
     const snap = localSnapshot()
     const now = new Date().toISOString()
     for (const key of SYNC_KEYS) if (snap.data[key] !== undefined) snap.updatedAt[key] ??= now
-    gistId = await createSyncGist(token, JSON.stringify(snap))
+    const created = await createSyncGist(token, JSON.stringify(snap))
+    // 別の端末と同時に接続して Gist が2つできた場合も、どの端末も最も古い方を使う
+    gistId = (await findSyncGist(token)) ?? created
   }
   generation++
   saveStored<SyncConfig>(CONFIG_KEY, { token, gistId })
@@ -133,6 +152,7 @@ export async function connect(token: string): Promise<void> {
 
 export function disconnect(): void {
   generation++
+  gistChecked = false
   saveStored(CONFIG_KEY, null)
   setStatus({ connected: false, syncing: false, lastSyncedAt: undefined, error: undefined })
 }

@@ -3,7 +3,7 @@ import { PASS_LINE } from '../../lib/score'
 import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
 import { setExamRunning } from './guard'
 import { useStoredState } from '../../lib/storage'
-import { gradeWorksheet, type WorksheetAnswers, type WorksheetResult } from '../../lib/worksheet'
+import { gradeWorksheet, isWorksheetTouched, type WorksheetAnswers, type WorksheetResult } from '../../lib/worksheet'
 import { formatShort, today } from '../../lib/date'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from '../drill/JournalInput'
 import { emptyDraft, isDraftCorrect, isDraftTouched } from '../drill/journalDraft'
@@ -117,10 +117,10 @@ export function MockView({ onExit }: Props) {
           exam.part1.reduce((acc, q, i) => (isDraftTouched(journalDrafts[i]) ? recordAnswer(acc, q.id, journal[i], at) : acc), r),
         )
         setWsRecords((rec) =>
-          [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const].reduce(
-            (acc, [id, score]) => recordWorksheet(acc, id, score, at),
-            rec,
-          ),
+          [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const]
+            // 第2問・第3問も、手を付けていない問題は記録しない（最高点・解答回数を未着手の0点で汚さない）
+            .filter(([id]) => isWorksheetTouched(wsAnswers[id]))
+            .reduce((acc, [id, score]) => recordWorksheet(acc, id, score, at), rec),
         )
         setGraded({ record, journal, part2, part3, wsAnswers })
       }}
