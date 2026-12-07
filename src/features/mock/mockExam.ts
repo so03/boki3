@@ -40,6 +40,14 @@ export function buildMockExam(rand: () => number = Math.random): MockExam {
     part1.push(q)
     if (part1.length === PART1_COUNT) break
   }
+  // 論点の上限で足りないときは上限を超えて補う
+  if (part1.length < PART1_COUNT) {
+    const used = new Set(part1.map((q) => q.id))
+    for (const q of shuffle(journalQuestions, rand)) {
+      if (part1.length === PART1_COUNT) break
+      if (!used.has(q.id)) part1.push(q)
+    }
+  }
   const part2 = shuffle(
     worksheets.filter((w) => w.part === '第2問'),
     rand,
@@ -48,6 +56,9 @@ export function buildMockExam(rand: () => number = Math.random): MockExam {
     worksheets.filter((w) => w.part === '第3問'),
     rand,
   )[0]
+  if (part1.length < PART1_COUNT || part2.length < 2 || !part3) {
+    throw new Error('模擬試験を組むための問題が足りません')
+  }
   return { part1, part2, part3 }
 }
 

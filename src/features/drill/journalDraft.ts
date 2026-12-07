@@ -7,6 +7,11 @@ export function emptyDraft(): JournalDraft {
   return { debit: rows(), credit: rows() }
 }
 
+/** 何か入力されているか */
+export function isDraftTouched(draft: JournalDraft): boolean {
+  return [...draft.debit, ...draft.credit].some((l) => l.account !== '' || l.amount !== '')
+}
+
 export function isDraftCorrect(question: JournalQuestion, draft: JournalDraft): boolean {
   return isCorrectEntry({ debit: toLines(draft.debit), credit: toLines(draft.credit) }, question.answer)
 }

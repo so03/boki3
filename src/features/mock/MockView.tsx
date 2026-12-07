@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { PASS_LINE } from '../../lib/score'
+import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
+import { setExamRunning } from './guard'
 import { useStoredState } from '../../lib/storage'
 import { gradeWorksheet, type WorksheetAnswers, type WorksheetResult } from '../../lib/worksheet'
 import { formatShort, today } from '../../lib/date'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from '../drill/JournalInput'
-import { emptyDraft, isDraftCorrect } from '../drill/journalDraft'
+import { emptyDraft, isDraftCorrect, isDraftTouched } from '../drill/journalDraft'
 import { recordAnswer, type Records } from '../drill/records'
 import { WorksheetBody } from '../worksheet/WorksheetForm'
 import {
@@ -31,6 +34,7 @@ interface Graded {
 export function MockView({ onExit }: Props) {
   const [history, setHistory] = useStoredState<MockRecord[]>('mockRecords', () => [])
   const [, setRecords] = useStoredState<Records>('records', () => ({}))
+  const [, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
   const [exam, setExam] = useState<MockExam | null>(null)
   const [graded, setGraded] = useState<Graded | null>(null)
 
@@ -47,7 +51,7 @@ export function MockView({ onExit }: Props) {
           <li>本試験と同じ構成です。第1問 仕訳15問（45点）、第2問 2題（20点）、第3問 1題（35点）。</li>
           <li>制限時間は60分。時間になると自動で採点します。70点以上で合格です。</li>
           <li>時間配分の目安：第1問 20分 → 第3問 25分 → 第2問 15分。電卓と計算用紙を用意しましょう。</li>
-          <li>試験中に他のタブ（今日・学習計画など）へ移ると中断されます。</li>
+          <li>試験中に画面を移動したり再読み込みしたりすると中断されます（確認が出ます）。</li>
         </ul>
         <button className="primary" onClick={() => setExam(buildMockExam())}>
           開始する
@@ -108,7 +112,16 @@ export function MockView({ onExit }: Props) {
           wrongJournalIds: exam.part1.filter((_, i) => !journal[i]).map((q) => q.id),
         }
         setHistory((h) => [...h, record])
-        setRecords((r) => exam.part1.reduce((acc, q, i) => recordAnswer(acc, q.id, journal[i], at), r))
+        // 弱点記録には手を付けた問題だけを残す（未解答は模試の点数上は不正解）
+        setRecords((r) =>
+          exam.part1.reduce((acc, q, i) => (isDraftTouched(journalDrafts[i]) ? recordAnswer(acc, q.id, journal[i], at) : acc), r),
+        )
+        setWsRecords((rec) =>
+          [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const].reduce(
+            (acc, [id, score]) => recordWorksheet(acc, id, score, at),
+            rec,
+          ),
+        )
         setGraded({ record, journal, part2, part3, wsAnswers })
       }}
     />
@@ -142,7 +155,14 @@ function MockRunner({
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(t)
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    setExamRunning(true)
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      setExamRunning(false)
+    }
   }, [])
   useEffect(() => {
     if (remaining <= 0) finish()
@@ -154,10 +174,7 @@ function MockRunner({
     { kind: 'part3' },
   ]
   const pageIndex = pages.findIndex((p) => JSON.stringify(p) === JSON.stringify(page))
-  const isAnswered = (i: number) => {
-    const d = drafts[i]
-    return [...d.debit, ...d.credit].some((l) => l.account !== '' || l.amount !== '')
-  }
+  const isAnswered = (i: number) => isDraftTouched(drafts[i])
 
   const ws = page.kind === 'part2' ? exam.part2[page.index] : page.kind === 'part3' ? exam.part3 : null
 
@@ -248,7 +265,7 @@ function MockResult({ exam, graded, onExit }: { exam: MockExam; graded: Graded; 
     <section>
       <h2>模擬試験の結果</h2>
       <p className={`big ${record.passed ? 'pass' : 'fail'}`}>
-        {record.total}点 {record.passed ? '合格ライン到達！' : '不合格（70点まであと' + (70 - record.total) + '点）'}
+        {record.total}点 {record.passed ? '合格ライン到達！' : `不合格（${PASS_LINE}点まであと${PASS_LINE - record.total}点）`}
       </p>
       <table className="ws-table">
         <tbody>

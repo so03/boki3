@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 const PREFIX = 'boki3:v1:'
 
@@ -23,25 +23,46 @@ export function clearStored(): void {
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith(PREFIX)) localStorage.removeItem(key)
   }
+  cache.clear()
 }
 
-/** localStorage に保存される state。初回は initial() を保存する。 */
-export function useStoredState<T>(key: string, initial: () => T) {
-  const [value, setValue] = useState<T>(() => {
+// 同じキーを複数のコンポーネントで使っても同じ値を共有するためのメモリ上のキャッシュ
+const cache = new Map<string, unknown>()
+const listeners = new Map<string, Set<() => void>>()
+
+function read<T>(key: string, initial: () => T): T {
+  if (!cache.has(key)) {
     const stored = loadStored<T | undefined>(key, undefined)
-    if (stored !== undefined) return stored
-    const v = initial()
-    saveStored(key, v)
-    return v
-  })
+    const v = stored !== undefined ? stored : initial()
+    if (stored === undefined) saveStored(key, v)
+    cache.set(key, v)
+  }
+  return cache.get(key) as T
+}
+
+function write<T>(key: string, value: T): void {
+  cache.set(key, value)
+  saveStored(key, value)
+  listeners.get(key)?.forEach((l) => l())
+}
+
+/** localStorage に保存される state。同じキーを使うコンポーネント間で共有される。初回は initial() を保存する。 */
+export function useStoredState<T>(key: string, initial: () => T) {
+  const subscribe = useCallback(
+    (l: () => void) => {
+      if (!listeners.has(key)) listeners.set(key, new Set())
+      listeners.get(key)!.add(l)
+      return () => listeners.get(key)!.delete(l)
+    },
+    [key],
+  )
+  const value = useSyncExternalStore(subscribe, () => read(key, initial))
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
-      setValue((prev) => {
-        const v = typeof next === 'function' ? (next as (p: T) => T)(prev) : next
-        saveStored(key, v)
-        return v
-      })
+      const prev = read(key, initial)
+      write(key, typeof next === 'function' ? (next as (p: T) => T)(prev) : next)
     },
+    // initial は初回の既定値にしか使わないため依存に含めない
     [key],
   )
   return [value, set] as const
