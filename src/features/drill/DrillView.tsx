@@ -30,6 +30,8 @@ function pickQuestions(req: DrillRequest, records: Records): JournalQuestion[] {
       return pickWeighted(journalQuestions.filter((q) => q.topicId === req.topicId), records, Infinity)
     case 'wrong':
       return shuffle(wrongQuestions(journalQuestions, records))
+    case 'ids':
+      return req.ids.flatMap((id) => journalQuestions.find((q) => q.id === id) ?? [])
     case 'random':
       return pickWeighted(journalQuestions, records, req.count)
     case 'worksheet':
@@ -44,6 +46,8 @@ function sessionTitle(req: DrillRequest): string {
       return findTopic(req.topicId)?.name ?? '論点別演習'
     case 'wrong':
       return '間違えた問題の復習'
+    case 'ids':
+      return '模擬試験の解き直し'
     case 'random':
       return `仕訳${req.count}問（弱点優先）`
     case 'worksheet':
@@ -63,7 +67,15 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
 
-  if (request?.mode === 'mock') return <MockView onExit={() => onRequest(null)} />
+  if (request?.mode === 'mock')
+    return (
+      <MockView
+        key={request.session}
+        session={request.session}
+        onExit={() => onRequest(null)}
+        onRetry={(ids) => onRequest({ mode: 'ids', ids })}
+      />
+    )
 
   if (request?.mode === 'worksheet') {
     const ws = request.id ? worksheets.find((w) => w.id === request.id) : undefined

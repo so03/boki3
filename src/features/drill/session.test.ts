@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { journalQuestions } from '../../data/journalQuestions'
 import { emptyDraft } from './journalDraft'
-import { clearSessions, restoreSession, saveSession, withSession } from './session'
+import { clearSessions, loadMockResult, restoreSession, saveMockResult, saveSession, withSession } from './session'
 
 describe('演習の進み具合の保存', () => {
   beforeEach(() => {
@@ -27,7 +27,8 @@ describe('演習の進み具合の保存', () => {
     expect(a.mode === 'random' && a.session).toBeTruthy()
     expect(a).not.toEqual(b)
     expect(withSession(a)).toBe(a)
-    expect(withSession({ mode: 'mock' })).toEqual({ mode: 'mock' })
+    expect(withSession({ mode: 'worksheet', part: '第2問' })).toEqual({ mode: 'worksheet', part: '第2問' })
+    expect(withSession({ mode: 'mock' })).toMatchObject({ mode: 'mock', session: expect.any(String) })
   })
 
   it('保存した問題と結果を復元する', () => {
@@ -41,6 +42,13 @@ describe('演習の進み具合の保存', () => {
     expect(restoreSession('s1')).toEqual({ questions: [q1, q2], results: [true], index: 1, draft })
     expect(restoreSession('none')).toBeNull()
     expect(restoreSession(undefined)).toBeNull()
+  })
+
+  it('採点済みの模試を保存・読み込みできる', () => {
+    saveMockResult('m1', { part1Ids: ['a'], part2Ids: ['b'], part3Id: 'c', drafts: [], wsAnswers: {}, record: { total: 80 } })
+    expect(loadMockResult('m1')).toMatchObject({ part3Id: 'c', record: { total: 80 } })
+    expect(loadMockResult('m2')).toBeNull()
+    expect(loadMockResult(undefined)).toBeNull()
   })
 
   it('問題がなくなっていたら復元しない', () => {

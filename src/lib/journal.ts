@@ -30,7 +30,7 @@ export function parseAmount(raw: string): number {
  */
 export function formatAmountInput(raw: string): string {
   // 先頭の △・マイナス（控除額の欄）は残したまま整形する
-  const m = raw.trim().match(/^([△▲\-−]?)(.*)$/)!
+  const m = raw.trim().match(/^([△▲\-−－]?)(.*)$/)!
   const v = parseAmount(m[2])
   if (Number.isNaN(v)) return raw
   // 数値に変換せず数字列のまま区切るので、桁数が多くても数字が変わらない

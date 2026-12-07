@@ -12,6 +12,17 @@ export class GistError extends Error {
   }
 }
 
+/** 回数制限（短時間に送りすぎたときの二次制限を含む）による拒否か */
+export async function isRateLimited(res: Response): Promise<boolean> {
+  if (res.status !== 403 && res.status !== 429) return false
+  if (res.status === 429 || res.headers.get('x-ratelimit-remaining') === '0' || res.headers.has('retry-after')) return true
+  try {
+    return /rate limit/i.test(await res.clone().text())
+  } catch {
+    return false
+  }
+}
+
 async function call<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   let res: Response
   try {
@@ -30,8 +41,8 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   }
   if (!res.ok) {
     if (res.status === 401) throw new GistError('トークンが無効か期限切れです。新しいトークンで接続し直してください。', 401)
-    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')
-      throw new GistError('GitHubへのアクセスが一時的に制限されています。しばらくしてから同期してください。', 403)
+    if (await isRateLimited(res))
+      throw new GistError('GitHubへのアクセスが一時的に制限されています。しばらくしてから同期してください。', res.status)
     if (res.status === 404 && path.startsWith('/gists/'))
       throw new GistError('同期先のGistが見つかりません。同期を解除してから接続し直してください。', 404)
     if (res.status === 403 || res.status === 404)

@@ -2,7 +2,14 @@ import { parseAmount } from './journal'
 
 /** 解答欄（表のセルや文中の空欄） */
 export type BlankCell =
-  | { id: string; kind: 'number'; answer: number; group?: string }
+  | {
+      id: string
+      kind: 'number'
+      answer: number
+      group?: string
+      /** 控除額の欄。先頭の「△」「-」を付けて書いても正解にする（それ以外の欄では付けると不正解） */
+      deduction?: boolean
+    }
   | { id: string; kind: 'choice'; answer: string; options: string[]; group?: string }
   | { id: string; kind: 'check'; answer: boolean; group?: string }
 
@@ -50,8 +57,9 @@ export function isBlankCorrect(blank: BlankCell, value: string | boolean | undef
     case 'number':
       // 金額がない欄（答えが0）は空欄のままで正解
       if (blank.answer === 0 && (value === undefined || (typeof value === 'string' && value.trim() === ''))) return true
-      // 控除額の欄に「△8,000」「-8000」と書いても正解にする
-      return typeof value === 'string' && parseAmount(value.trim().replace(/^[△▲\-−]/, '')) === blank.answer
+      if (typeof value !== 'string') return false
+      // 控除額の欄に限り「△8,000」「-8000」と書いても正解にする
+      return parseAmount(blank.deduction ? value.trim().replace(/^[△▲\-−－]/, '') : value) === blank.answer
     case 'choice':
       return value === blank.answer
     case 'check':
