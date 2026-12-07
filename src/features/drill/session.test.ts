@@ -1,7 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { journalQuestions } from '../../data/journalQuestions'
 import { emptyDraft } from './journalDraft'
-import { clearSessions, loadMockResult, restoreSession, saveMockResult, saveSession, withSession } from './session'
+import {
+  clearCurrentDrill,
+  clearSessions,
+  clearWorksheetDraft,
+  loadMockResult,
+  loadPausedDrill,
+  loadWorksheetDraft,
+  restoreSession,
+  saveMockResult,
+  saveSession,
+  saveWorksheetDraft,
+  setCurrentDrill,
+  withSession,
+  type DrillRequest,
+} from './session'
 
 describe('演習の進み具合の保存', () => {
   beforeEach(() => {
@@ -18,7 +32,8 @@ describe('演習の進み具合の保存', () => {
         delete (storage as Record<string, unknown>)[k]
       },
     }
-    globalThis.sessionStorage = storage as unknown as Storage
+    globalThis.localStorage = storage as unknown as Storage
+    globalThis.sessionStorage = { ...storage } as unknown as Storage
   })
 
   it('仕訳演習を始めるたびに別のIDを付け、付いていれば変えない', () => {
@@ -58,11 +73,11 @@ describe('演習の進み具合の保存', () => {
 
   it('形の壊れた保存内容は復元しない', () => {
     const [q1] = journalQuestions
-    sessionStorage.setItem('boki3:drillSession:s3', JSON.stringify({ questionIds: [q1.id], results: [1], index: 1 }))
+    localStorage.setItem('boki3:drillSession:s3', JSON.stringify({ questionIds: [q1.id], results: [1], index: 1 }))
     expect(restoreSession('s3')).toBeNull()
     // 表示中の問題の位置がおかしければ未解答の問題から、行数の違う入力内容は捨てる
     const bad = { debit: [], credit: [] }
-    sessionStorage.setItem('boki3:drillSession:s4', JSON.stringify({ questionIds: [q1.id], results: [], index: -1, draft: bad }))
+    localStorage.setItem('boki3:drillSession:s4', JSON.stringify({ questionIds: [q1.id], results: [], index: -1, draft: bad }))
     expect(restoreSession('s4')).toEqual({ questions: [q1], results: [], index: 0, draft: undefined })
   })
 
@@ -75,5 +90,53 @@ describe('演習の進み具合の保存', () => {
     expect(restoreSession('k11')).not.toBeNull()
     clearSessions()
     expect(restoreSession('k11')).toBeNull()
+  })
+
+  it('途中でやめた仕訳演習を「続きから」に出し、最後まで解いたら・やめたら出さない', () => {
+    const [q1, q2] = journalQuestions
+    const session = 'p1'
+    const req: DrillRequest = { mode: 'random', count: 2, session }
+    expect(loadPausedDrill()).toBeNull()
+    saveSession(session, { questionIds: [q1.id, q2.id], results: [true], index: 1 })
+    setCurrentDrill(req)
+    expect(loadPausedDrill()).toEqual({ request: req, position: 2, total: 2 })
+    // 解説を表示したまま中断したときも、次に解く問題の番号を出す
+    saveSession(session, { questionIds: [q1.id, q2.id], results: [true], index: 0 })
+    expect(loadPausedDrill()).toMatchObject({ position: 2 })
+    // 別の演習の終わりでは消さない
+    clearCurrentDrill('other')
+    expect(loadPausedDrill()).not.toBeNull()
+    saveSession(session, { questionIds: [q1.id, q2.id], results: [true, false], index: 2 })
+    expect(loadPausedDrill()).toBeNull()
+    clearCurrentDrill(session)
+    expect(restoreSession(session)).toBeNull()
+  })
+
+  it('1問目を開いただけ・模試・第2問形式は「続きから」に出さない', () => {
+    const [q1] = journalQuestions
+    const req: DrillRequest = { mode: 'topic', topicId: q1.topicId, session: 'p2' }
+    saveSession('p2', { questionIds: [q1.id], results: [], index: 0 })
+    setCurrentDrill(req)
+    expect(loadPausedDrill()).toBeNull()
+    setCurrentDrill(withSession({ mode: 'mock' }))
+    setCurrentDrill({ mode: 'worksheet', part: '第2問' })
+    const draft = emptyDraft()
+    draft.debit[0] = { account: '現金', amount: '' }
+    saveSession('p2', { questionIds: [q1.id], results: [], index: 0, draft })
+    expect(loadPausedDrill()).toMatchObject({ request: req, position: 1, total: 1 })
+  })
+
+  it('第2問・第3問形式の採点前の入力を保存し、空なら・採点したら消す', () => {
+    expect(loadWorksheetDraft('w1')).toBeNull()
+    saveWorksheetDraft('w1', { a: '100', b: true })
+    expect(loadWorksheetDraft('w1')).toEqual({ a: '100', b: true })
+    saveWorksheetDraft('w1', { a: ' ', b: false })
+    expect(loadWorksheetDraft('w1')).toBeNull()
+    saveWorksheetDraft('w1', { a: '100' })
+    clearWorksheetDraft('w1')
+    expect(loadWorksheetDraft('w1')).toBeNull()
+    saveWorksheetDraft('w2', { a: '1' })
+    clearSessions()
+    expect(loadWorksheetDraft('w2')).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
-import type { Worksheet } from '../../lib/worksheet'
+import { isWorksheetTouched, type Worksheet, type WorksheetAnswers } from '../../lib/worksheet'
 import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
 
 export type DrillRequest =
@@ -12,8 +12,8 @@ export type DrillRequest =
   | { mode: 'mock'; session?: string }
 
 /**
- * 仕訳演習・模試を始めるたびに別の ID を付ける。途中で教科書を開いて「戻る」で戻ったときやリロードしたときは、
- * 同じ ID から解いていた問題と進み具合（模試は採点結果）を復元する（新しく始めたときは最初から）。
+ * 仕訳演習・模試を始めるたびに別の ID を付ける。途中で教科書を開いて「戻る」で戻ったとき、リロードしたとき、
+ * 「中断」して演習メニューの「続きから」で戻ったときは、同じ ID から解いていた問題と進み具合（模試は採点結果）を復元する。
  */
 export function withSession(req: DrillRequest): DrillRequest {
   if (req.mode === 'worksheet') return req
@@ -31,32 +31,61 @@ export interface SavedSession {
   draft?: JournalDraft
 }
 
+/**
+ * 途中の演習はこの端末の localStorage に保存する（アプリを閉じても・スマホでタブが破棄されても続きから解けるように）。
+ * 端末ごとの一時的な状態なので同期はしない（学習記録のキー boki3:v1: とは別の接頭辞）。
+ */
 export const SESSION_PREFIX = 'boki3:drillSession:'
 const LIST_KEY = SESSION_PREFIX + '_list'
 const MOCK_LIST_KEY = SESSION_PREFIX + '_mockList'
-/** 保存しておく演習の数（タブを開いたまま何度も演習を始めても増え続けないように） */
+const WS_LIST_KEY = SESSION_PREFIX + '_wsList'
+/** 中断中の仕訳演習（演習メニューの「続きから」に出す） */
+const CURRENT_KEY = SESSION_PREFIX + '_current'
+/** 保存しておく演習の数（何度も演習を始めても増え続けないように） */
 const MAX_SESSIONS = 10
 
-function loadSession(session: string | undefined): unknown {
-  if (!session) return null
+function readJson(key: string): unknown {
   try {
-    const raw = sessionStorage.getItem(SESSION_PREFIX + session)
+    const raw = localStorage.getItem(key)
     return raw ? JSON.parse(raw) : null
   } catch {
     return null
   }
 }
 
+function removeKey(key: string) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // 使えない環境では何もしない
+  }
+}
+
+function loadSession(session: string | undefined): unknown {
+  return session ? readJson(SESSION_PREFIX + session) : null
+}
+
 function saveEntry(key: string, value: unknown, listKey = LIST_KEY) {
   try {
-    sessionStorage.setItem(SESSION_PREFIX + key, JSON.stringify(value))
-    const raw = sessionStorage.getItem(listKey)
-    const list = (raw ? (JSON.parse(raw) as string[]) : []).filter((s) => s !== key)
+    localStorage.setItem(SESSION_PREFIX + key, JSON.stringify(value))
+    const raw = readJson(listKey)
+    const list = (Array.isArray(raw) ? (raw as unknown[]).filter((s): s is string => typeof s === 'string') : []).filter((s) => s !== key)
     list.push(key)
-    for (const old of list.splice(0, Math.max(0, list.length - MAX_SESSIONS))) sessionStorage.removeItem(SESSION_PREFIX + old)
-    sessionStorage.setItem(listKey, JSON.stringify(list))
+    for (const old of list.splice(0, Math.max(0, list.length - MAX_SESSIONS))) localStorage.removeItem(SESSION_PREFIX + old)
+    localStorage.setItem(listKey, JSON.stringify(list))
   } catch {
     // 保存できなければ復元をあきらめる
+  }
+}
+
+function removeEntry(key: string, listKey: string) {
+  removeKey(SESSION_PREFIX + key)
+  const raw = readJson(listKey)
+  if (!Array.isArray(raw)) return
+  try {
+    localStorage.setItem(listKey, JSON.stringify(raw.filter((s) => s !== key)))
+  } catch {
+    // 使えない環境では何もしない
   }
 }
 
@@ -89,10 +118,88 @@ export function loadMockResult(session: string | undefined): Partial<SavedMock<u
 /** 保存した演習の進み具合をすべて消す（学習データの削除と一緒に） */
 export function clearSessions() {
   try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(SESSION_PREFIX)) localStorage.removeItem(key)
+    // 以前の版は sessionStorage に保存していた
     for (const key of Object.keys(sessionStorage)) if (key.startsWith(SESSION_PREFIX)) sessionStorage.removeItem(key)
   } catch {
     // 使えない環境では何もしない
   }
+}
+
+type JournalRequest = Extract<DrillRequest, { mode: 'topic' | 'wrong' | 'ids' | 'random' }>
+
+function isJournalRequest(v: unknown): v is JournalRequest & { session: string } {
+  if (typeof v !== 'object' || v === null) return false
+  const r = v as Record<string, unknown>
+  if (typeof r.session !== 'string') return false
+  switch (r.mode) {
+    case 'topic':
+      return typeof r.topicId === 'string'
+    case 'wrong':
+      return true
+    case 'ids':
+      return Array.isArray(r.ids) && r.ids.every((id) => typeof id === 'string')
+    case 'random':
+      return typeof r.count === 'number'
+    default:
+      return false
+  }
+}
+
+/** 解いている仕訳演習を「中断中」として覚える（新しく始めたら入れ替わる） */
+export function setCurrentDrill(req: DrillRequest) {
+  if (!isJournalRequest(req)) return
+  try {
+    localStorage.setItem(CURRENT_KEY, JSON.stringify(req))
+  } catch {
+    // 保存できなければ「続きから」を出さない
+  }
+}
+
+/** 中断中の演習を終わりにする（最後まで解いた・「やめる」を押した） */
+export function clearCurrentDrill(session?: string) {
+  const current = readJson(CURRENT_KEY)
+  if (!isJournalRequest(current)) return removeKey(CURRENT_KEY)
+  if (session && current.session !== session) return
+  removeKey(CURRENT_KEY)
+  removeEntry(current.session, LIST_KEY)
+}
+
+export interface PausedDrill {
+  request: DrillRequest
+  /** 次に解く問題の番号（1から） */
+  position: number
+  total: number
+}
+
+/** 途中でやめた仕訳演習（なければ null）。最後まで解いたもの・復元できないものは出さない */
+export function loadPausedDrill(): PausedDrill | null {
+  const req = readJson(CURRENT_KEY)
+  if (!isJournalRequest(req)) return null
+  const restored = restoreSession(req.session)
+  if (!restored || restored.index >= restored.questions.length) return null
+  // 1問目を表示しただけで何も入力していなければ、中断中とはみなさない
+  if (restored.results.length === 0 && !restored.draft) return null
+  return { request: req, position: Math.min(restored.results.length + 1, restored.questions.length), total: restored.questions.length }
+}
+
+const wsKey = (id: string) => `ws:${id}`
+
+/** 第2問・第3問形式の採点前の入力内容（中断・リロードしても残す） */
+export function saveWorksheetDraft(id: string, answers: WorksheetAnswers) {
+  if (isWorksheetTouched(answers)) saveEntry(wsKey(id), answers, WS_LIST_KEY)
+  else removeEntry(wsKey(id), WS_LIST_KEY)
+}
+
+export function loadWorksheetDraft(id: string): WorksheetAnswers | null {
+  const v = readJson(SESSION_PREFIX + wsKey(id))
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const entries = Object.entries(v).filter(([, x]) => typeof x === 'string' || typeof x === 'boolean')
+  return entries.length > 0 ? Object.fromEntries(entries) : null
+}
+
+export function clearWorksheetDraft(id: string) {
+  removeEntry(wsKey(id), WS_LIST_KEY)
 }
 
 function isDraft(v: unknown): v is JournalDraft {

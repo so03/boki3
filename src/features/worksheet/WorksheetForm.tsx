@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AmountInput } from '../drill/AmountInput'
 import { CopyButton } from '../copy/CopyButton'
 import { worksheetCopyText } from '../../lib/copyText'
+import { clearWorksheetDraft, loadWorksheetDraft, saveWorksheetDraft } from '../drill/session'
 import {
   gradeWorksheet,
   isBlank,
@@ -149,11 +150,13 @@ interface Props {
   onGraded: (result: WorksheetResult) => void
   onDone: () => void
   doneLabel?: string
+  /** 採点前の入力内容をこの端末に保存し、中断・リロードしても続きから解けるようにする */
+  keepDraft?: boolean
 }
 
 /** 第2問・第3問形式（表の穴埋め・選択・チェック）の解答フォーム */
-export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る' }: Props) {
-  const [answers, setAnswers] = useState<WorksheetAnswers>({})
+export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る', keepDraft = false }: Props) {
+  const [answers, setAnswers] = useState<WorksheetAnswers>(() => (keepDraft && loadWorksheetDraft(worksheet.id)) || {})
   const [result, setResult] = useState<WorksheetResult | null>(null)
   return (
     <div>
@@ -161,7 +164,11 @@ export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る
         worksheet={worksheet}
         answers={answers}
         result={result}
-        onChange={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
+        onChange={(id, v) => {
+          const next = { ...answers, [id]: v }
+          setAnswers(next)
+          if (keepDraft) saveWorksheetDraft(worksheet.id, next)
+        }}
       />
       {!result ? (
         <button
@@ -169,6 +176,7 @@ export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る
           onClick={() => {
             const r = gradeWorksheet(worksheet, answers)
             setResult(r)
+            if (keepDraft) clearWorksheetDraft(worksheet.id)
             onGraded(r)
           }}
         >

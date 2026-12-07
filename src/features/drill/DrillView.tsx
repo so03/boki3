@@ -9,7 +9,16 @@ import { WorksheetForm } from '../worksheet/WorksheetForm'
 import { MockView } from '../mock/MockView'
 import { JournalForm } from './JournalForm'
 import type { JournalDraft } from './JournalInput'
-import { restoreSession, saveSession, type DrillRequest } from './session'
+import { isDraftTouched } from './journalDraft'
+import {
+  clearCurrentDrill,
+  loadPausedDrill,
+  loadWorksheetDraft,
+  restoreSession,
+  saveSession,
+  setCurrentDrill,
+  type DrillRequest,
+} from './session'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
 export type { DrillRequest } from './session'
@@ -93,6 +102,7 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
           <WorksheetForm
             key={ws.id}
             worksheet={ws}
+            keepDraft
             onGraded={(r) => setWsRecords((rec) => recordWorksheet(rec, ws.id, r.score, new Date().toISOString()))}
             onDone={() => onRequest({ mode: 'worksheet', part: ws.part })}
             doneLabel="問題一覧へ"
@@ -117,6 +127,7 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
     return (
       <DrillSession
         key={JSON.stringify(request)}
+        request={request}
         title={sessionTitle(request)}
         session={request.session}
         questions={pickQuestions(request, records)}
@@ -129,10 +140,51 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
     )
   }
 
+  return <DrillMenu records={records} wsRecords={wsRecords} onRequest={onRequest} onLesson={onLesson} />
+}
+
+function DrillMenu({
+  records,
+  wsRecords,
+  onRequest,
+  onLesson,
+}: {
+  records: Records
+  wsRecords: WorksheetRecords
+  onRequest: (req: DrillRequest | null) => void
+  onLesson: (topicId: string) => void
+}) {
+  const [paused, setPaused] = useState(loadPausedDrill)
   const wrongCount = wrongQuestions(journalQuestions, records).length
   return (
     <section>
       <h2>演習</h2>
+      {paused && (
+        <div className="paused">
+          <div>
+            <strong>中断中：</strong>
+            {sessionTitle(paused.request)}
+            <div className="muted small">
+              {paused.position}問目から（全{paused.total}問）
+            </div>
+          </div>
+          <div className="row-actions">
+            <button
+              className="link"
+              onClick={() => {
+                if (!window.confirm('中断中の演習をやめますか？（解いた問題の正誤は記録済みです）')) return
+                clearCurrentDrill()
+                setPaused(null)
+              }}
+            >
+              やめる
+            </button>
+            <button className="primary" onClick={() => onRequest(paused.request)}>
+              続きから
+            </button>
+          </div>
+        </div>
+      )}
       <div className="actions">
         <button className="primary" onClick={() => onRequest({ mode: 'mock' })}>
           模擬試験（60分）
@@ -177,6 +229,7 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
 }
 
 interface SessionProps {
+  request: DrillRequest
   title: string
   /** 進み具合を保存・復元する ID */
   session?: string
@@ -186,7 +239,7 @@ interface SessionProps {
   onLesson: (topicId: string) => void
 }
 
-function DrillSession({ title, session, questions, onAnswered, onExit, onLesson }: SessionProps) {
+function DrillSession({ request, title, session, questions, onAnswered, onExit, onLesson }: SessionProps) {
   // 途中で教科書を開いて戻ってきたら、解いていた問題・入力内容・解説の表示まで復元する
   const [saved] = useState(() => restoreSession(session))
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
@@ -197,7 +250,11 @@ function DrillSession({ title, session, questions, onAnswered, onExit, onLesson 
 
   useEffect(() => {
     saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
-  }, [session, fixed, results, index, draft])
+    // 最後まで解いたら「続きから」に出さない。途中なら、中断・画面移動のあとに演習メニューから再開できるようにする
+    // （1問目を開いただけなら、前に中断した演習を残しておく）
+    if (index >= fixed.length) clearCurrentDrill(session)
+    else if (results.length > 0 || (draft && isDraftTouched(draft))) setCurrentDrill(request)
+  }, [request, session, fixed, results, index, draft])
 
   if (fixed.length === 0) {
     return (
@@ -284,9 +341,10 @@ function WorksheetList({
               </div>
               <div className="muted small">
                 {w.maxScore}点満点 ／ {r ? `最高 ${r.bestScore}点（${r.attempts}回）` : '未着手'}
+                {loadWorksheetDraft(w.id) && <span className="tag">入力途中</span>}
               </div>
             </div>
-            <button onClick={() => onOpen(w.id)}>解く</button>
+            <button onClick={() => onOpen(w.id)}>{loadWorksheetDraft(w.id) ? '続きから' : '解く'}</button>
           </li>
         )
       })}
