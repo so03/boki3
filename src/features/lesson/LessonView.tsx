@@ -1,9 +1,8 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { journalQuestions } from '../../data/journalQuestions'
 import { findLesson, lessons, type Lesson, type LessonBlock } from '../../data/lessons'
 import { findTopic, topics, type Topic } from '../../data/topics'
 import type { ISODate } from '../../lib/date'
-import { formatHash } from '../../lib/route'
 import { useStoredState } from '../../lib/storage'
 import type { DrillRequest } from '../drill/DrillView'
 import { topicStats, type Records } from '../drill/records'
@@ -21,6 +20,8 @@ interface Props {
   /** 画面を移動するたびに変わる値。同じ章を開き直したときも見出しへスクロールし直す */
   navId: number
   onOpen: (topicId: string | null, section?: string) => void
+  /** 読んでいる見出しが変わったとき（URL に残す） */
+  onReading: (section: string | undefined) => void
   onDrill: (req: DrillRequest) => void
   todayDate: ISODate
 }
@@ -118,6 +119,7 @@ function LessonChapter({
   section,
   navId,
   onOpen,
+  onReading,
   onDrill,
   todayDate,
 }: Props & { lesson: Lesson; topic: Topic }) {
@@ -143,6 +145,10 @@ function LessonChapter({
   }, [navId, section])
 
   // 読んでいる見出しを目次で示し、URL にも残す（リロードや「戻る」で同じ場所に戻れる）
+  const onReadingRef = useRef(onReading)
+  useEffect(() => {
+    onReadingRef.current = onReading
+  })
   useEffect(() => {
     let frame = 0
     let last: string | null | undefined
@@ -153,14 +159,13 @@ function LessonChapter({
         const el = document.getElementById(sectionId(o.id))
         if (el && el.getBoundingClientRect().top <= 96) current = o.id
       }
+      // 最後の見出しは短くて上端まで届かないことがあるので、ページの一番下まで来たら最後の見出しにする
+      const atBottom = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4
+      if (atBottom) current = outline[outline.length - 1].id
       if (current === last) return
       last = current
       setActive(current)
-      window.history.replaceState(
-        window.history.state,
-        '',
-        formatHash({ tab: 'lesson', lessonId: topic.id, section: current ?? undefined }),
-      )
+      onReadingRef.current(current ?? undefined)
     }
     const onScroll = () => {
       if (!frame) frame = window.requestAnimationFrame(update)
@@ -170,7 +175,7 @@ function LessonChapter({
       window.removeEventListener('scroll', onScroll)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [outline, topic.id])
+  }, [outline])
 
   const goTo = (id: string) => document.getElementById(sectionId(id))?.scrollIntoView()
 

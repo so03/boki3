@@ -112,11 +112,17 @@ function useAppLocation() {
     setNavId((n) => n + 1)
   }, [])
 
-  return { loc, navId, navigate }
+  /** 履歴を積まずに URL だけ書き換える（読んでいる見出しの記録など。再描画・スクロールはしない） */
+  const replace = useCallback((next: AppLocation) => {
+    window.history.replaceState({ drill: next.drill } satisfies HistoryState, '', formatHash(next))
+    current.current = next
+  }, [])
+
+  return { loc, navId, navigate, replace }
 }
 
 export default function App() {
-  const { loc, navId, navigate } = useAppLocation()
+  const { loc, navId, navigate, replace } = useAppLocation()
   const { tab, drill } = loc
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
   const [done, setDone] = useStoredState<DoneMap>('done', () => ({}))
@@ -194,6 +200,7 @@ export default function App() {
             section={loc.section}
             navId={navId}
             onOpen={openLesson}
+            onReading={(section) => replace({ tab: 'lesson', lessonId: loc.lessonId, section, drill: null })}
             onDrill={openDrill}
             todayDate={todayDate}
           />
