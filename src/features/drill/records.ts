@@ -47,3 +47,37 @@ export function topicStats(questions: JournalQuestion[], records: Records): Topi
   }
   return { total: questions.length, tried, mastered }
 }
+
+/** 出題の優先度。直近で間違えた問題 > 未着手 > 正答率の低い問題 > 安定して正解している問題 */
+export function priority(record: QuestionRecord | undefined): number {
+  if (!record) return 3
+  if (!record.lastCorrect) return 5
+  const rate = record.correct / record.attempts
+  return rate < 1 ? 2 : 1
+}
+
+/**
+ * 弱点を優先してランダムに count 問選ぶ（重み付き・重複なし）。
+ * rand は [0,1) を返す関数（テストで固定するため注入可能）。
+ */
+export function pickWeighted(
+  questions: JournalQuestion[],
+  records: Records,
+  count: number,
+  rand: () => number = Math.random,
+): JournalQuestion[] {
+  const pool = questions.map((q) => ({ q, w: priority(records[q.id]) }))
+  const picked: JournalQuestion[] = []
+  while (picked.length < count && pool.length > 0) {
+    const total = pool.reduce((s, p) => s + p.w, 0)
+    let r = rand() * total
+    let i = 0
+    while (i < pool.length - 1 && r >= pool[i].w) {
+      r -= pool[i].w
+      i++
+    }
+    picked.push(pool[i].q)
+    pool.splice(i, 1)
+  }
+  return picked
+}

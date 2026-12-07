@@ -175,7 +175,7 @@ export function generatePlan(settings: PlanSettings, topics: Topic[] = defaultTo
             id: '',
             kind: 'practice',
             title: '第1問対策：仕訳15問を20分で',
-            detail: '全論点からランダムに15問。1問あたり1分強のペースを体に覚えさせる。',
+            detail: '全論点から弱点優先で15問。1問あたり1分強のペースを体に覚えさせる。',
             minutes: round5(rest * 0.4),
           },
           {
