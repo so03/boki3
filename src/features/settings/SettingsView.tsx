@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { isValidDate } from '../../lib/date'
 import type { PlanSettings } from '../plan/generatePlan'
 
+/** 出題区分が改定される最初の日 */
+const SYLLABUS_CHANGE = '2027-04-01'
+
 interface Props {
   settings: PlanSettings
   onSave: (s: PlanSettings) => void
@@ -11,6 +14,10 @@ interface Props {
 export function SettingsView({ settings, onSave, onReset }: Props) {
   const [draft, setDraft] = useState(settings)
   const [saved, setSaved] = useState(false)
+  const change = (next: PlanSettings) => {
+    setDraft(next)
+    setSaved(false)
+  }
   const valid =
     isValidDate(draft.startDate) &&
     isValidDate(draft.examDate) &&
@@ -34,7 +41,7 @@ export function SettingsView({ settings, onSave, onReset }: Props) {
           <input
             type="date"
             value={draft.examDate}
-            onChange={(e) => setDraft({ ...draft, examDate: e.target.value })}
+            onChange={(e) => change({ ...draft, examDate: e.target.value })}
           />
         </label>
         <label>
@@ -42,7 +49,7 @@ export function SettingsView({ settings, onSave, onReset }: Props) {
           <input
             type="date"
             value={draft.startDate}
-            onChange={(e) => setDraft({ ...draft, startDate: e.target.value })}
+            onChange={(e) => change({ ...draft, startDate: e.target.value })}
           />
         </label>
         <label>
@@ -52,9 +59,14 @@ export function SettingsView({ settings, onSave, onReset }: Props) {
             min={15}
             step={15}
             value={draft.minutesPerDay}
-            onChange={(e) => setDraft({ ...draft, minutesPerDay: Number(e.target.value) })}
+            onChange={(e) => change({ ...draft, minutesPerDay: Number(e.target.value) })}
           />
         </label>
+        {draft.examDate >= SYLLABUS_CHANGE && (
+          <p className="error">
+            2027年4月以降の試験は出題範囲が改定されます（手形の削除、定率法の追加など）。このアプリの論点・問題は2027年3月までの試験向けです。
+          </p>
+        )}
         {!valid && <p className="error">受験日は開始日より後、学習時間は15分以上にしてください。</p>}
         <p className="muted small">
           受験日や開始日を変えると計画が作り直され、計画のチェック状況はリセットされます（演習の記録は残ります）。

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { addDays, today } from './lib/date'
 import { clearStored, useStoredState } from './lib/storage'
 import { DrillView, type DrillRequest } from './features/drill/DrillView'
@@ -22,12 +22,27 @@ function defaultSettings(): PlanSettings {
   return { startDate: start, examDate: addDays(start, 30), minutesPerDay: 120 }
 }
 
+/** 日付が変わったら更新される「今日」（開きっぱなしのタブ対策） */
+function useToday() {
+  const [value, setValue] = useState(today)
+  useEffect(() => {
+    const refresh = () => setValue(today())
+    const timer = window.setInterval(refresh, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+  return value
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('today')
   const [drill, setDrill] = useState<DrillRequest | null>(null)
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
   const [done, setDone] = useStoredState<Record<string, boolean>>('done', () => ({}))
-  const todayDate = today()
+  const todayDate = useToday()
   const plan = useMemo(() => generatePlan(settings), [settings])
 
   const toggle = (id: string) =>

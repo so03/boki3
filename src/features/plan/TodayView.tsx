@@ -58,6 +58,7 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
       {overdue.length > 0 && (
         <div className="notice">
           <strong>未完了のタスクが {progress.overdueTasks} 件あります。</strong>
+          {overdue.length > 3 && <span className="muted small">（直近3日分を表示）</span>}
           <ul className="task-list">
             {overdue.slice(-3).flatMap((d) =>
               d.tasks
