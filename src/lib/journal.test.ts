@@ -28,6 +28,9 @@ describe('formatAmountInput', () => {
     expect(formatAmountInput('1,2345')).toBe('12,345')
     expect(formatAmountInput('')).toBe('')
     expect(formatAmountInput('12a')).toBe('12a')
+    expect(formatAmountInput('△8000')).toBe('△8,000')
+    expect(formatAmountInput('12345678901234567890')).toBe('12,345,678,901,234,567,890')
+    expect(formatAmountInput('007')).toBe('7')
   })
 })
 

@@ -29,8 +29,13 @@ export function parseAmount(raw: string): number {
  * 金額として読めない入力はそのまま返す。
  */
 export function formatAmountInput(raw: string): string {
-  const v = parseAmount(raw)
-  return Number.isNaN(v) ? raw : v.toLocaleString('ja-JP')
+  // 先頭の △・マイナス（控除額の欄）は残したまま整形する
+  const m = raw.trim().match(/^([△▲\-−]?)(.*)$/)!
+  const v = parseAmount(m[2])
+  if (Number.isNaN(v)) return raw
+  // 数値に変換せず数字列のまま区切るので、桁数が多くても数字が変わらない
+  const digits = m[2].replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  return m[1] + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
 
 /** 科目が選ばれている行だけを JournalLine にする。 */
