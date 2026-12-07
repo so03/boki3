@@ -8,6 +8,7 @@ import { TodayView } from './features/plan/TodayView'
 import { SettingsView } from './features/settings/SettingsView'
 import { AnalyticsView } from './features/analytics/AnalyticsView'
 import { confirmLeaveExam } from './features/mock/guard'
+import { disconnect, startAutoSync } from './lib/sync/sync'
 
 type Tab = 'today' | 'plan' | 'drill' | 'analytics' | 'settings'
 
@@ -46,6 +47,7 @@ export default function App() {
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
   const [done, setDone] = useStoredState<DoneMap>('done', () => ({}))
   const todayDate = useToday()
+  useEffect(() => startAutoSync(), [])
   const plan = useMemo(() => generatePlan(settings), [settings])
 
   const toggle = (id: string) =>
@@ -105,6 +107,7 @@ export default function App() {
               setSettings(s)
             }}
             onReset={() => {
+              disconnect()
               clearStored()
               window.location.reload()
             }}
