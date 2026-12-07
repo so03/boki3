@@ -3,7 +3,7 @@
  * GitHub Pages ではサーバー側で別パスを index.html に振り向けられないため、ハッシュを使う。
  */
 
-export const TABS = ['today', 'plan', 'lesson', 'drill', 'analytics', 'settings'] as const
+export const TABS = ['today', 'plan', 'lesson', 'drill', 'analytics', 'log', 'settings'] as const
 export type Tab = (typeof TABS)[number]
 
 export interface Route {

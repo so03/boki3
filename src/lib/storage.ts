@@ -68,6 +68,16 @@ function write<T>(key: string, value: T): void {
   changeListeners.forEach((l) => l(key))
 }
 
+/**
+ * 画面を通さずに保存値を書き換える（学習時間の記録など）。
+ * 同じブラウザの別のタブが書き足した分を消さないよう、メモリ上の値ではなく保存されている値を読んでから書き換える。
+ */
+export function updateStored<T>(key: string, fallback: T, fn: (prev: T) => T): void {
+  const stored = loadStored<T | undefined>(key, undefined)
+  const prev = stored !== undefined ? stored : cache.has(key) ? (cache.get(key) as T) : fallback
+  write(key, fn(prev))
+}
+
 /** 保存値を読む（未保存なら undefined）。画面で使用中ならその値を返す。 */
 export function peekStored(key: string): unknown {
   return cache.has(key) ? cache.get(key) : loadStored<unknown>(key, undefined)

@@ -7,6 +7,7 @@ import type { Worksheet } from '../../lib/worksheet'
 import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
 import { WorksheetForm } from '../worksheet/WorksheetForm'
 import { MockView } from '../mock/MockView'
+import { logJournalAnswers, logWorksheetScores } from '../log/studyLog'
 import { JournalForm } from './JournalForm'
 import type { JournalDraft } from './JournalInput'
 import { isDraftTouched } from './journalDraft'
@@ -110,7 +111,10 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: P
             key={ws.id}
             worksheet={ws}
             keepDraft
-            onGraded={(r) => setWsRecords((rec) => recordWorksheet(rec, ws.id, r.score, new Date().toISOString()))}
+            onGraded={(r) => {
+              setWsRecords((rec) => recordWorksheet(rec, ws.id, r.score, new Date().toISOString()))
+              logWorksheetScores([[ws.id, r.score]])
+            }}
             onDone={onExit}
             doneLabel={exitLabel}
           />
@@ -139,9 +143,11 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: P
         title={sessionTitle(request)}
         session={request.session}
         questions={pickQuestions(request, records)}
-        onAnswered={(id, correct) =>
+        onAnswered={(id, correct) => {
           setRecords((r) => recordAnswer(r, id, correct, new Date().toISOString()))
-        }
+          const topicId = journalQuestions.find((q) => q.id === id)?.topicId
+          if (topicId) logJournalAnswers([[topicId, correct]])
+        }}
         onExit={onExit}
         exitLabel={exitLabel}
         onLesson={onLesson}

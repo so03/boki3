@@ -39,7 +39,15 @@ async function copyText(text: string): Promise<boolean> {
  * 問題と解答をテキストでコピーするボタン。AI に解説を頼むときに貼り付けて使う。
  * コピーできなかったときは、テキストを表示して手で選んでコピーできるようにする。
  */
-export function CopyButton({ getText, label = '問題と解答をコピー' }: { getText: () => string; label?: string }) {
+export function CopyButton({
+  getText,
+  label = '問題と解答をコピー',
+  hint = 'AIに解説を頼むときに貼り付けて使えます',
+}: {
+  getText: () => string
+  label?: string
+  hint?: string
+}) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [fallback, setFallback] = useState('')
   const timer = useRef<number | undefined>(undefined)
@@ -66,7 +74,7 @@ export function CopyButton({ getText, label = '問題と解答をコピー' }: {
       >
         {state === 'copied' ? '✓ コピーしました' : `📋 ${label}`}
       </button>
-      {state === 'idle' && <span className="muted small">AIに解説を頼むときに貼り付けて使えます</span>}
+      {state === 'idle' && <span className="muted small">{hint}</span>}
       {state === 'failed' && (
         <div className="copy-fallback">
           <p className="small">自動でコピーできませんでした。下の文章を長押し（またはすべて選択）してコピーしてください。</p>

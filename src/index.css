@@ -216,3 +216,13 @@ details.review summary { cursor: pointer; }
 .copy-fallback { flex-basis: 100%; }
 .copy-fallback p { margin: 0.25rem 0; }
 .copy-fallback textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; }
+/* 学習日記 */
+.diary-input { width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem 0.6rem; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: inherit; }
+.today-diary { margin: 1rem 0; }
+.today-diary p { margin: 0 0 0.3rem; }
+.export-actions { display: flex; flex-direction: column; gap: 0.5rem; }
+.log-days { list-style: none; padding: 0; margin: 0; }
+.log-day { padding: 0.6rem 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.3rem; }
+.log-day.today { background: var(--subtle); border-radius: 6px; padding: 0.6rem; }
+.log-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.log-events { margin: 0; padding-left: 1.2rem; }

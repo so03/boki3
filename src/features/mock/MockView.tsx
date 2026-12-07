@@ -13,6 +13,7 @@ import { journalQuestions } from '../../data/journalQuestions'
 import { worksheets } from '../../data/worksheets'
 import { WorksheetBody } from '../worksheet/WorksheetForm'
 import { CopyButton } from '../copy/CopyButton'
+import { logJournalAnswers, logWorksheetScores } from '../log/studyLog'
 import { journalCopyText, worksheetCopyText } from '../../lib/copyText'
 import {
   buildMockExam,
@@ -187,6 +188,12 @@ export function MockView({ session, onExit, exitLabel = '演習メニューへ',
         // 弱点記録（正答率）には手を付けた問題だけを残す。空欄の問題は結果画面から解き直せる
         setRecords((r) =>
           exam.part1.reduce((acc, q, i) => (isDraftTouched(journalDrafts[i]) ? recordAnswer(acc, q.id, journal[i], at) : acc), r),
+        )
+        logJournalAnswers(exam.part1.flatMap((q, i) => (isDraftTouched(journalDrafts[i]) ? [[q.topicId, journal[i]] as [string, boolean]] : [])))
+        logWorksheetScores(
+          [...exam.part2.map((w, i) => [w.id, part2[i].score] as [string, number]), [exam.part3.id, part3.score] as [string, number]].filter(
+            ([id]) => isWorksheetTouched(wsAnswers[id]),
+          ),
         )
         setWsRecords((rec) =>
           [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const]
