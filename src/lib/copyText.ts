@@ -1,5 +1,5 @@
 import type { JournalQuestion } from '../data/journalQuestions'
-import { parseAmount, toLines, type JournalInputLine, type JournalLine } from './journal'
+import { parseAmount, type JournalInputLine, type JournalLine } from './journal'
 import { collectBlanks, isBlank, isBlankCorrect, type BlankCell, type Cell, type Worksheet, type WorksheetAnswers } from './worksheet'
 
 /**
@@ -20,6 +20,13 @@ function journalEntryText(debit: JournalLine[], credit: JournalLine[]): string[]
   return [`（借方）${journalLines(debit)}`, `（貸方）${journalLines(credit)}`]
 }
 
+/** 科目か金額のどちらかを入力した行（科目を選び忘れた金額も、間違いの手がかりとして残す） */
+function userLines(inputs: JournalInputLine[]): JournalLine[] {
+  return inputs
+    .filter((l) => l.account !== '' || l.amount.trim() !== '')
+    .map((l) => ({ account: l.account || '（科目未選択）', amount: parseAmount(l.amount) }))
+}
+
 export interface JournalUserAnswer {
   debit: JournalInputLine[]
   credit: JournalInputLine[]
@@ -33,8 +40,8 @@ export function journalCopyText(
   const out = [INTRO, '', '【問題】（仕訳）', q.text, '', `勘定科目の選択肢：${q.accounts.join('、')}`, '', '【正解】']
   out.push(...journalEntryText(q.answer.debit, q.answer.credit))
   if (user) {
-    const debit = toLines(user.draft.debit)
-    const credit = toLines(user.draft.credit)
+    const debit = userLines(user.draft.debit)
+    const credit = userLines(user.draft.credit)
     out.push('', `【私の解答】${user.correct ? '（正解）' : '（不正解）'}`)
     if (debit.length === 0 && credit.length === 0) out.push('（未記入）')
     else out.push(...journalEntryText(debit, credit))

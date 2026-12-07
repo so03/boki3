@@ -38,11 +38,11 @@ describe('journalCopyText', () => {
   it('自分の解答を正誤つきで含む', () => {
     const row = (account: string, amount: string) => ({ account, amount })
     const t = journalCopyText(q, {
-      draft: { debit: [row('現金', '1000'), row('', '')], credit: [row('売上', 'abc')] },
+      draft: { debit: [row('現金', '1000'), row('', ''), row('', '50,000')], credit: [row('売上', 'abc')] },
       correct: false,
     })
     expect(t).toContain('【私の解答】（不正解）')
-    expect(t).toContain('（借方）現金 1,000')
+    expect(t).toContain('（借方）現金 1,000、（科目未選択） 50,000')
     expect(t).toContain('（貸方）売上 （金額未入力）')
   })
   it('未記入なら未記入と書く', () => {
