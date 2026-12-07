@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { collectBlanks, gradeWorksheet, type Worksheet } from './worksheet'
+
+const ws: Worksheet = {
+  id: 't',
+  part: '第2問',
+  topicId: 'basics',
+  title: 't',
+  maxScore: 10,
+  explanation: [],
+  blocks: [
+    {
+      type: 'table',
+      header: ['a', 'b'],
+      rows: [
+        [{ id: 'n', kind: 'number', answer: 1000 }, 'x'],
+        [{ id: 'c1', kind: 'check', answer: true, group: 'g' }, { id: 'c2', kind: 'check', answer: false, group: 'g' }],
+      ],
+    },
+    { type: 'cloze', parts: ['文', { id: 's', kind: 'choice', answer: '損益', options: ['損益', '残高'] }] },
+  ],
+}
+
+describe('gradeWorksheet', () => {
+  it('空欄を集める', () => expect(collectBlanks(ws).map((b) => b.id)).toEqual(['n', 'c1', 'c2', 's']))
+  it('全問正解で満点', () => {
+    expect(gradeWorksheet(ws, { n: '1,000', c1: true, s: '損益' }).score).toBe(10)
+  })
+  it('グループは全部正しいときだけ正解', () => {
+    const r = gradeWorksheet(ws, { n: '1000', c1: true, c2: true, s: '損益' })
+    expect(r.blankResults.c1).toBe(true)
+    expect(r.blankResults.c2).toBe(false)
+    expect(r.correctUnits).toBe(2)
+    expect(r.totalUnits).toBe(3)
+    expect(r.score).toBe(6)
+  })
+  it('未解答は0点', () => expect(gradeWorksheet(ws, {}).score).toBe(0))
+})
