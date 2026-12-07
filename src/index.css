@@ -1,0 +1,7 @@
+:root {
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  line-height: 1.6;
+  color-scheme: light dark;
+}
+body { margin: 0; }
+.container { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
