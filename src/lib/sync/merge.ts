@@ -13,6 +13,7 @@ export const SYNC_KEYS = [
   'worksheetRecords',
   'mockRecords',
   'lessonsRead',
+  'lessonsReadChangedAt',
 ] as const
 export type SyncKey = (typeof SYNC_KEYS)[number]
 
@@ -98,10 +99,30 @@ export function mergeMockRecords(a: MockRecord[], b: MockRecord[]): MockRecord[]
   return [...byAt.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))
 }
 
-/** 教科書の読了記録を合わせる。同じ章は早い方の日付を採用する */
-export function mergeLessonsRead(a: Record<string, string>, b: Record<string, string>): Record<string, string> {
-  const out = { ...b }
-  for (const [id, at] of Object.entries(a)) if (!out[id] || at < out[id]) out[id] = at
+/**
+ * 教科書の読了記録を章ごとに合わせる。
+ * - 読了の付け外しした日時が分かる章は、最後に付け外しした方を採用する（外したチェックも伝わる）
+ * - 日時が同じ（どちらにもない場合を含む）なのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
+ *   読了記録全体を後から変更した方（aWins）を採用する
+ * - どちらも読了なら早い方の日付を残す
+ */
+export function mergeLessonsRead(
+  a: Record<string, string>,
+  b: Record<string, string>,
+  aAt: Record<string, string> = {},
+  bAt: Record<string, string> = {},
+  aWins = true,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(aAt), ...Object.keys(bAt)])) {
+    const x = aAt[id]
+    const y = bAt[id]
+    let v: string | undefined
+    if (a[id] && b[id]) v = a[id] < b[id] ? a[id] : b[id]
+    else if (x === y) v = aWins ? a[id] : b[id]
+    else v = (x ?? '') > (y ?? '') ? a[id] : b[id]
+    if (v) out[id] = v
+  }
   return out
 }
 
@@ -161,8 +182,8 @@ function laterOf(a: string | undefined, b: string | undefined): string | undefin
 
 /**
  * 2つの端末のデータを合わせる。
- * - 演習記録・模試履歴・教科書の読了は両方の記録を残す（解答回数は両端末の分を足し合わせる）
- * - 計画のチェック状況はタスクごとに、最後に付け外しした方を採用する
+ * - 演習記録・模試履歴は両方の記録を残す（解答回数は両端末の分を足し合わせる）
+ * - 計画のチェック状況・教科書の読了は、タスク・章ごとに最後に付け外しした方を採用する
  * - 設定は最後に変更した方を採用する
  */
 export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
@@ -176,7 +197,8 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
   }
   const settingsFromLocal = (local.updatedAt.settings ?? '') >= (remote.updatedAt.settings ?? '')
   const plansMatch = samePlan(local.data.settings, remote.data.settings)
-  const doneAt = (s: Snapshot): DoneChangedAt => (isObject(s.data.doneChangedAt) ? (s.data.doneChangedAt as DoneChangedAt) : {})
+  const changedAt = (s: Snapshot, key: SyncKey): DoneChangedAt => (isObject(s.data[key]) ? (s.data[key] as DoneChangedAt) : {})
+  const doneAt = (s: Snapshot) => changedAt(s, 'doneChangedAt')
   for (const key of SYNC_KEYS) {
     const l = local.data[key]
     const r = remote.data[key]
@@ -191,8 +213,15 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
     else if (key === 'mockRecords' && Array.isArray(l) && Array.isArray(r))
       value = mergeMockRecords(l as MockRecord[], r as MockRecord[])
     else if (key === 'lessonsRead' && isObject(l) && isObject(r))
-      // 教科書の読了は両方の端末の分を残す（同じ章は先に読んだ日）
-      value = mergeLessonsRead(l as Record<string, string>, r as Record<string, string>)
+      value = mergeLessonsRead(
+        l as Record<string, string>,
+        r as Record<string, string>,
+        changedAt(local, 'lessonsReadChangedAt'),
+        changedAt(remote, 'lessonsReadChangedAt'),
+        (lAt ?? '') >= (rAt ?? ''),
+      )
+    else if (key === 'lessonsReadChangedAt' && isObject(l) && isObject(r))
+      value = mergeDoneChangedAt(l as DoneChangedAt, r as DoneChangedAt)
     else if ((key === 'done' || key === 'doneChangedAt') && !plansMatch)
       // 試験日・開始日が違えば計画が別物（タスクIDが日付から作られる）なので、採用した設定と同じ側のチェック状況を使う
       value = settingsFromLocal ? l : r

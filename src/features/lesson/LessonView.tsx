@@ -4,6 +4,7 @@ import { findLesson, lessons, type Lesson, type LessonBlock } from '../../data/l
 import { findTopic, topics, type Topic } from '../../data/topics'
 import type { ISODate } from '../../lib/date'
 import { useStoredState } from '../../lib/storage'
+import { nextChangedAt } from '../../lib/sync/merge'
 import type { DrillRequest } from '../drill/DrillView'
 import { topicStats, type Records } from '../drill/records'
 import { practiceFor } from './practiceFor'
@@ -124,6 +125,7 @@ function LessonChapter({
   todayDate,
 }: Props & { lesson: Lesson; topic: Topic }) {
   const [read, setRead] = useStoredState<LessonsRead>('lessonsRead', () => ({}))
+  const [, setReadChangedAt] = useStoredState<Record<string, string>>('lessonsReadChangedAt', () => ({}))
   const [fontSize, setFontSize] = useStoredState<FontSize>('lessonFontSize', defaultFontSize)
   const [active, setActive] = useState<string | null>(null)
 
@@ -183,13 +185,16 @@ function LessonChapter({
   const prev = lessons[index - 1]
   const next = lessons[index + 1]
   const practice = practiceFor(topic.id)
-  const toggleRead = () =>
+  const toggleRead = () => {
+    // 付け外しした日時を章ごとに残し、同期で外したチェックが戻らないようにする
+    setReadChangedAt((c) => ({ ...c, [topic.id]: nextChangedAt(c) }))
     setRead((r) => {
       const out = { ...r }
       if (out[topic.id]) delete out[topic.id]
       else out[topic.id] = todayDate
       return out
     })
+  }
 
   return (
     <div className="lesson-layout">

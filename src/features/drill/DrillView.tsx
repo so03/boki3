@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
 import { findTopic, topics } from '../../data/topics'
 import { worksheets } from '../../data/worksheets'
@@ -8,14 +8,10 @@ import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
 import { WorksheetForm } from '../worksheet/WorksheetForm'
 import { MockView } from '../mock/MockView'
 import { JournalForm } from './JournalForm'
+import { restoreSession, saveSession, type DrillRequest } from './session'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
-export type DrillRequest =
-  | { mode: 'topic'; topicId: string }
-  | { mode: 'wrong' }
-  | { mode: 'random'; count: number }
-  | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
-  | { mode: 'mock' }
+export type { DrillRequest } from './session'
 
 function shuffle<T>(items: T[]): T[] {
   const a = [...items]
@@ -109,6 +105,7 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
       <DrillSession
         key={JSON.stringify(request)}
         title={sessionTitle(request)}
+        session={request.session}
         questions={pickQuestions(request, records)}
         onAnswered={(id, correct) =>
           setRecords((r) => recordAnswer(r, id, correct, new Date().toISOString()))
@@ -168,17 +165,26 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
 
 interface SessionProps {
   title: string
+  /** 進み具合を保存・復元する ID */
+  session?: string
   questions: JournalQuestion[]
   onAnswered: (questionId: string, correct: boolean) => void
   onExit: () => void
   onLesson: (topicId: string) => void
 }
 
-function DrillSession({ title, questions, onAnswered, onExit, onLesson }: SessionProps) {
+function DrillSession({ title, session, questions, onAnswered, onExit, onLesson }: SessionProps) {
+  // 途中で教科書を開いて戻ってきたら、解いていた問題と進み具合を復元する
+  const [saved] = useState(() => restoreSession(session))
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
-  const [fixed] = useState(questions)
-  const [index, setIndex] = useState(0)
-  const [results, setResults] = useState<boolean[]>([])
+  const [fixed] = useState(() => saved?.questions ?? questions)
+  const [results, setResults] = useState<boolean[]>(() => saved?.results ?? [])
+  // 解答済みの問題から戻ってきたときは次の問題から（同じ問題を二重に記録しない）
+  const [index, setIndex] = useState(() => saved?.results.length ?? 0)
+
+  useEffect(() => {
+    saveSession(session, { questionIds: fixed.map((q) => q.id), results })
+  }, [session, fixed, results])
 
   if (fixed.length === 0) {
     return (

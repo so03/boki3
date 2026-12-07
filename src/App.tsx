@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, today } from './lib/date'
 import { clearStored, useStoredState } from './lib/storage'
 import { DrillView, type DrillRequest } from './features/drill/DrillView'
+import { withSession } from './features/drill/session'
 import { generatePlan, type DoneMap, type PlanSettings } from './features/plan/generatePlan'
 import { PlanView } from './features/plan/PlanView'
 import { TodayView } from './features/plan/TodayView'
@@ -141,7 +142,7 @@ export default function App() {
       return next
     })
   }
-  const openDrill = (req: DrillRequest | null) => navigate({ tab: 'drill', drill: req })
+  const openDrill = (req: DrillRequest | null) => navigate({ tab: 'drill', drill: req && withSession(req) })
   const openLesson = (topicId: string | null, section?: string) =>
     navigate({ tab: 'lesson', lessonId: topicId ?? undefined, section, drill: null })
   const openTab = (t: Tab) => navigate({ tab: t, drill: null })
