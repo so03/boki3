@@ -64,7 +64,7 @@ describe('generatePlan', () => {
 describe('summarizeProgress', () => {
   const plan = generatePlan(settings)
   it('完了数と遅れを数える', () => {
-    const done = { [plan[0].tasks[0].id]: true }
+    const done = { [plan[0].tasks[0].id]: true as const }
     const s = summarizeProgress(plan, done, '2026-12-08')
     expect(s.doneTasks).toBe(1)
     expect(s.overdueTasks).toBe(plan[0].tasks.length - 1)

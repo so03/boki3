@@ -1,12 +1,12 @@
 import { formatShort, type ISODate } from '../../lib/date'
 import type { DrillRequest } from '../drill/DrillView'
-import { phaseLabels, type PlanDay } from './generatePlan'
+import { phaseLabels, type DoneMap, type PlanDay } from './generatePlan'
 import { TaskItem } from './TaskItem'
 
 interface Props {
   plan: PlanDay[]
   todayDate: ISODate
-  done: Record<string, boolean>
+  done: DoneMap
   onToggle: (taskId: string) => void
   onDrill: (req: DrillRequest) => void
 }

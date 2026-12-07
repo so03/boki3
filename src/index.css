@@ -92,3 +92,20 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 details.review { border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; margin: 0.4rem 0; }
 details.review.ng summary { color: var(--ng); }
 details.review summary { cursor: pointer; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+.tile { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; }
+.tile-value { font-size: 1.6rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+.chart-table { width: 100%; border-collapse: collapse; }
+.chart-table th { text-align: left; font-weight: normal; font-size: 0.85rem; padding: 0.2rem 0.5rem 0.2rem 0; white-space: nowrap; width: 1%; }
+.chart-table td.num { text-align: right; width: 3.5rem; font-variant-numeric: tabular-nums; }
+.chart-cell { padding: 0.2rem 0; }
+.hbar { position: relative; height: 12px; background: var(--subtle); border-radius: 2px; }
+.hbar-fill { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.hbar-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: currentColor; opacity: 0.5; }
+.hbar:hover .hbar-fill { filter: brightness(1.15); }
+.columns { display: flex; gap: 2px; align-items: flex-end; height: 120px; }
+.column { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
+.column-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.column-fill { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; }
+.column:hover .column-fill { filter: brightness(1.15); }
+.column-label { font-size: 0.7rem; opacity: 0.7; }

@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 const PREFIX = 'boki3:v1:'
 
@@ -48,6 +48,8 @@ function write<T>(key: string, value: T): void {
 
 /** localStorage に保存される state。同じキーを使うコンポーネント間で共有される。初回は initial() を保存する。 */
 export function useStoredState<T>(key: string, initial: () => T) {
+  // initial は初回の既定値にしか使わないので、最初に渡されたものを固定する
+  const initialRef = useRef(initial)
   const subscribe = useCallback(
     (l: () => void) => {
       if (!listeners.has(key)) listeners.set(key, new Set())
@@ -56,13 +58,12 @@ export function useStoredState<T>(key: string, initial: () => T) {
     },
     [key],
   )
-  const value = useSyncExternalStore(subscribe, () => read(key, initial))
+  const value = useSyncExternalStore(subscribe, () => read(key, initialRef.current))
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
-      const prev = read(key, initial)
+      const prev = read(key, initialRef.current)
       write(key, typeof next === 'function' ? (next as (p: T) => T)(prev) : next)
     },
-    // initial は初回の既定値にしか使わないため依存に含めない
     [key],
   )
   return [value, set] as const

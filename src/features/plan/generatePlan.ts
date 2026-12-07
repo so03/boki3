@@ -229,6 +229,9 @@ export function generatePlan(settings: PlanSettings, topics: Topic[] = defaultTo
   return days
 }
 
+/** 完了したタスク。値は完了した日（以前の版で保存された true も許容） */
+export type DoneMap = Record<string, true | ISODate>
+
 export interface ProgressSummary {
   totalTasks: number
   doneTasks: number
@@ -240,7 +243,7 @@ export interface ProgressSummary {
 
 export function summarizeProgress(
   plan: PlanDay[],
-  done: Record<string, boolean>,
+  done: DoneMap,
   todayDate: ISODate,
 ): ProgressSummary {
   let totalTasks = 0
