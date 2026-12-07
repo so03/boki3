@@ -64,7 +64,7 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
           {behind.extraPerDay > 0 && (
             <p className="small">
               遅れは合計 {behind.overdueMinutes}分です。残り{behind.remainingDays}日で取り戻すには、1日あたり約
-              {behind.extraPerDay}分の上乗せが必要です。
+              {behind.extraPerDay}分の上乗せが目安です。
             </p>
           )}
           <ul className="task-list">

@@ -37,10 +37,8 @@ export function AnalyticsView({ plan, done, todayDate, onDrill }: Props) {
   const tried = rows.reduce((s, r) => s + r.tried, 0)
   const study = studyMinutesByDay(plan, done, todayDate)
   const studyMax = Math.max(60, ...study.map((d) => d.minutes))
-  const studyTotal = Object.entries(done).reduce((s, [id]) => {
-    const t = plan.flatMap((d) => d.tasks).find((x) => x.id === id)
-    return s + (t?.minutes ?? 0)
-  }, 0)
+  const minutesById = new Map(plan.flatMap((d) => d.tasks.map((t) => [t.id, t.minutes] as const)))
+  const studyTotal = Object.keys(done).reduce((s, id) => s + (minutesById.get(id) ?? 0), 0)
   const latestMock = mocks.at(-1)
   const bestMock = mocks.reduce<MockRecord | undefined>((b, m) => (!b || m.total > b.total ? m : b), undefined)
 
@@ -68,7 +66,7 @@ export function AnalyticsView({ plan, done, todayDate, onDrill }: Props) {
           <div className="tile-value">
             {Math.floor(studyTotal / 60)}時間{studyTotal % 60 ? `${studyTotal % 60}分` : ''}
           </div>
-          <div className="muted small">計画のタスクを完了した分</div>
+          <div className="muted small">計画のタスクを完了した分（下のグラフは完了日を記録したものだけ）</div>
         </div>
       </div>
 

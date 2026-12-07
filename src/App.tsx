@@ -52,7 +52,7 @@ export default function App() {
     setDone((d) => {
       const next = { ...d }
       if (next[id]) delete next[id]
-      else next[id] = today()
+      else next[id] = todayDate
       return next
     })
   const openDrill = (req: DrillRequest | null) => {

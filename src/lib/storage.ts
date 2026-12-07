@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 const PREFIX = 'boki3:v1:'
 
@@ -24,6 +24,7 @@ export function clearStored(): void {
     if (key.startsWith(PREFIX)) localStorage.removeItem(key)
   }
   cache.clear()
+  listeners.forEach((set) => set.forEach((l) => l()))
 }
 
 // 同じキーを複数のコンポーネントで使っても同じ値を共有するためのメモリ上のキャッシュ
@@ -46,10 +47,8 @@ function write<T>(key: string, value: T): void {
   listeners.get(key)?.forEach((l) => l())
 }
 
-/** localStorage に保存される state。同じキーを使うコンポーネント間で共有される。初回は initial() を保存する。 */
+/** localStorage に保存される state。同じキーを使うコンポーネント間で共有される。保存値がなければ initial() を保存する。 */
 export function useStoredState<T>(key: string, initial: () => T) {
-  // initial は初回の既定値にしか使わないので、最初に渡されたものを固定する
-  const initialRef = useRef(initial)
   const subscribe = useCallback(
     (l: () => void) => {
       if (!listeners.has(key)) listeners.set(key, new Set())
@@ -58,13 +57,13 @@ export function useStoredState<T>(key: string, initial: () => T) {
     },
     [key],
   )
-  const value = useSyncExternalStore(subscribe, () => read(key, initialRef.current))
+  const value = useSyncExternalStore(subscribe, () => read(key, initial))
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
-      const prev = read(key, initialRef.current)
+      const prev = read(key, initial)
       write(key, typeof next === 'function' ? (next as (p: T) => T)(prev) : next)
     },
-    [key],
+    [key, initial],
   )
   return [value, set] as const
 }
