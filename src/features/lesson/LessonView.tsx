@@ -1,12 +1,14 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { journalQuestions } from '../../data/journalQuestions'
-import { findLesson, lessons, type LessonBlock } from '../../data/lessons'
-import { findTopic, topics } from '../../data/topics'
+import { findLesson, lessons, type Lesson, type LessonBlock } from '../../data/lessons'
+import { findTopic, topics, type Topic } from '../../data/topics'
 import type { ISODate } from '../../lib/date'
+import { formatHash } from '../../lib/route'
 import { useStoredState } from '../../lib/storage'
 import type { DrillRequest } from '../drill/DrillView'
 import { topicStats, type Records } from '../drill/records'
 import { practiceFor } from './practiceFor'
+import { searchLessons, splitQuery } from './search'
 
 /** 論点ID → 読了をチェックした日 */
 export type LessonsRead = Record<string, ISODate>
@@ -14,26 +16,75 @@ export type LessonsRead = Record<string, ISODate>
 interface Props {
   /** 開いている論点。null なら目次 */
   topicId: string | null
-  onOpen: (topicId: string | null) => void
+  /** 開いたときに表示する見出し（route の section） */
+  section?: string
+  /** 画面を移動するたびに変わる値。同じ章を開き直したときも見出しへスクロールし直す */
+  navId: number
+  onOpen: (topicId: string | null, section?: string) => void
   onDrill: (req: DrillRequest) => void
   todayDate: ISODate
 }
 
-export function LessonView({ topicId, onOpen, onDrill, todayDate }: Props) {
-  const [read, setRead] = useStoredState<LessonsRead>('lessonsRead', () => ({}))
-  const [records] = useStoredState<Records>('records', () => ({}))
-  const lesson = topicId ? findLesson(topicId) : undefined
-  const topic = topicId ? findTopic(topicId) : undefined
+/** 教科書の文字の大きさ（端末ごとの好みなので同期しない） */
+type FontSize = 'm' | 'l' | 'xl'
+const fontSizes: { id: FontSize; label: string }[] = [
+  { id: 'm', label: '標準' },
+  { id: 'l', label: '大' },
+  { id: 'xl', label: '特大' },
+]
+const defaultFontSize = (): FontSize => 'm'
 
-  if (!lesson || !topic) {
-    const readCount = topics.filter((t) => read[t.id]).length
-    return (
-      <section>
-        <h2>教科書</h2>
-        <p className="muted small">
-          簿記3級（2026年度の出題区分）の論点を、はじめから順に学べます。各章を読んだら、その論点の演習に進みましょう。読了 {readCount}/
-          {topics.length}章
-        </p>
+const sectionId = (section: string) => `sec-${section}`
+
+export function LessonView(props: Props) {
+  const lesson = props.topicId ? findLesson(props.topicId) : undefined
+  const topic = props.topicId ? findTopic(props.topicId) : undefined
+  if (!lesson || !topic) return <LessonToc onOpen={props.onOpen} />
+  return <LessonChapter key={topic.id} {...props} lesson={lesson} topic={topic} />
+}
+
+function LessonToc({ onOpen }: { onOpen: Props['onOpen'] }) {
+  const [read] = useStoredState<LessonsRead>('lessonsRead', () => ({}))
+  const [records] = useStoredState<Records>('records', () => ({}))
+  const [query, setQuery] = useState('')
+  const hits = useMemo(() => searchLessons(query), [query])
+  const terms = useMemo(() => splitQuery(query), [query])
+  const readCount = topics.filter((t) => read[t.id]).length
+
+  return (
+    <section>
+      <h2>教科書</h2>
+      <p className="muted small">
+        簿記3級（2026年度の出題区分）の論点を、はじめから順に学べます。各章を読んだら、その論点の演習に進みましょう。読了 {readCount}/
+        {topics.length}章
+      </p>
+      <input
+        type="search"
+        className="lesson-search"
+        placeholder="教科書を検索（例：現金過不足、減価償却）"
+        aria-label="教科書を検索"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {terms.length > 0 ? (
+        <>
+          <p className="muted small">
+            {hits.length > 0 ? `${hits.length}件${hits.length >= 50 ? '以上' : ''}見つかりました` : '見つかりませんでした'}
+          </p>
+          <ul className="search-hits">
+            {hits.map((h) => (
+              <li key={`${h.topicId}-${h.section}`}>
+                <button className="search-hit" onClick={() => onOpen(h.topicId, h.section || undefined)}>
+                  <span className="search-hit-title">
+                    第{h.chapter}章 {h.chapterName} › {h.heading}
+                  </span>
+                  <span className="search-hit-snippet">{highlight(h.snippet, terms)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
         <ol className="topic-list lesson-toc">
           {topics.map((t, i) => {
             const s = topicStats(
@@ -56,9 +107,72 @@ export function LessonView({ topicId, onOpen, onDrill, todayDate }: Props) {
             )
           })}
         </ol>
-      </section>
-    )
-  }
+      )}
+    </section>
+  )
+}
+
+function LessonChapter({
+  lesson,
+  topic,
+  section,
+  navId,
+  onOpen,
+  onDrill,
+  todayDate,
+}: Props & { lesson: Lesson; topic: Topic }) {
+  const [read, setRead] = useStoredState<LessonsRead>('lessonsRead', () => ({}))
+  const [fontSize, setFontSize] = useStoredState<FontSize>('lessonFontSize', defaultFontSize)
+  const [active, setActive] = useState<string | null>(null)
+
+  const outline = useMemo(
+    () => [
+      ...lesson.sections.map((s, i) => ({ id: String(i), label: s.heading })),
+      { id: 'summary', label: 'まとめ' },
+      { id: 'checks', label: '理解度チェック' },
+    ],
+    [lesson],
+  )
+
+  // 開いたとき（戻る・リロード・検索結果から開いたときも）は指定の見出し、なければ先頭を表示する
+  // （読みながら見出しが変わっても URL を書き換えるだけで section は変わらないので、移動したときだけ実行する）
+  useEffect(() => {
+    const target = section ? document.getElementById(sectionId(section)) : null
+    if (target) target.scrollIntoView()
+    else window.scrollTo(0, 0)
+  }, [navId, section])
+
+  // 読んでいる見出しを目次で示し、URL にも残す（リロードや「戻る」で同じ場所に戻れる）
+  useEffect(() => {
+    let frame = 0
+    let last: string | null | undefined
+    const update = () => {
+      frame = 0
+      let current: string | null = null
+      for (const o of outline) {
+        const el = document.getElementById(sectionId(o.id))
+        if (el && el.getBoundingClientRect().top <= 96) current = o.id
+      }
+      if (current === last) return
+      last = current
+      setActive(current)
+      window.history.replaceState(
+        window.history.state,
+        '',
+        formatHash({ tab: 'lesson', lessonId: topic.id, section: current ?? undefined }),
+      )
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [outline, topic.id])
+
+  const goTo = (id: string) => document.getElementById(sectionId(id))?.scrollIntoView()
 
   const index = lessons.indexOf(lesson)
   const prev = lessons[index - 1]
@@ -73,80 +187,137 @@ export function LessonView({ topicId, onOpen, onDrill, todayDate }: Props) {
     })
 
   return (
-    <article className="lesson">
-      <div className="session-head">
-        <h2>
-          第{index + 1}章 {topic.name}
-        </h2>
-        <button className="link" onClick={() => onOpen(null)}>
-          目次
+    <div className="lesson-layout">
+      <aside className="lesson-chapters" aria-label="章の一覧">
+        <button className="link small" onClick={() => onOpen(null)}>
+          目次・検索
         </button>
-      </div>
-      <p className="muted small">本試験での主な出題：{topic.parts.join('・')}</p>
-      <p className="lesson-intro">{inline(lesson.intro)}</p>
-
-      {lesson.sections.length > 2 && (
-        <nav className="lesson-nav small">
-          {lesson.sections.map((s, i) => (
-            <a key={s.heading} href={`#sec-${i}`}>
-              {s.heading}
-            </a>
+        <ol>
+          {topics.map((t, i) => (
+            <li key={t.id}>
+              <button
+                className={t.id === topic.id ? 'current' : ''}
+                aria-current={t.id === topic.id ? 'page' : undefined}
+                onClick={() => onOpen(t.id)}
+              >
+                {i + 1}. {t.name}
+                {read[t.id] && <span className="read-dot" title="読了" aria-label="読了" />}
+              </button>
+            </li>
           ))}
-        </nav>
-      )}
+        </ol>
+      </aside>
 
-      {lesson.sections.map((s, i) => (
-        <section key={s.heading} id={`sec-${i}`}>
-          <h3>{s.heading}</h3>
-          {s.blocks.map((b, j) => (
-            <Block key={j} block={b} />
+      <article className={`lesson fs-${fontSize}`}>
+        <div className="session-head">
+          <h2>
+            第{index + 1}章 {topic.name}
+          </h2>
+          <button className="link" onClick={() => onOpen(null)}>
+            目次
+          </button>
+        </div>
+        <div className="lesson-meta">
+          <p className="muted small">本試験での主な出題：{topic.parts.join('・')}</p>
+          <div className="font-size" role="group" aria-label="文字の大きさ">
+            <span className="muted small">文字</span>
+            {fontSizes.map((f) => (
+              <button
+                key={f.id}
+                className={fontSize === f.id ? 'active' : ''}
+                aria-pressed={fontSize === f.id}
+                onClick={() => setFontSize(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="lesson-intro">{inline(lesson.intro)}</p>
+
+        {lesson.sections.length > 2 && (
+          <nav className="lesson-nav small" aria-label="この章の見出し">
+            {lesson.sections.map((s, i) => (
+              <button key={s.heading} className="link" onClick={() => goTo(String(i))}>
+                {s.heading}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {lesson.sections.map((s, i) => (
+          <section key={s.heading} id={sectionId(String(i))}>
+            <h3>{s.heading}</h3>
+            {s.blocks.map((b, j) => (
+              <Block key={j} block={b} />
+            ))}
+          </section>
+        ))}
+
+        <section className="lesson-summary" id={sectionId('summary')}>
+          <h3>まとめ</h3>
+          <ul>
+            {lesson.summary.map((t) => (
+              <li key={t}>{inline(t)}</li>
+            ))}
+          </ul>
+        </section>
+
+        <section id={sectionId('checks')}>
+          <h3>理解度チェック</h3>
+          {lesson.checks.map((c) => (
+            <details key={c.q} className="review lesson-check">
+              <summary>{inline(c.q)}</summary>
+              <p>{inline(c.a)}</p>
+            </details>
           ))}
         </section>
-      ))}
 
-      <section className="lesson-summary">
-        <h3>まとめ</h3>
+        <section className="lesson-next">
+          <h3>演習で定着させる</h3>
+          <label className="read-toggle">
+            <input type="checkbox" checked={!!read[topic.id]} onChange={toggleRead} /> この章を読み終えた
+          </label>
+          <div className="actions">
+            {practice.map((p, i) => (
+              <button key={p.label} className={i === 0 ? 'primary' : ''} onClick={() => onDrill(p.request)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="lesson-pager">
+          {prev ? (
+            <button onClick={() => onOpen(prev.topicId)}>← {findTopic(prev.topicId)?.name}</button>
+          ) : (
+            <span />
+          )}
+          {next && <button onClick={() => onOpen(next.topicId)}>{findTopic(next.topicId)?.name} →</button>}
+        </div>
+      </article>
+
+      <aside className="lesson-outline" aria-label="この章の見出し">
+        <div className="muted small">この章の見出し</div>
         <ul>
-          {lesson.summary.map((t) => (
-            <li key={t}>{inline(t)}</li>
+          {outline.map((o) => (
+            <li key={o.id}>
+              <button className={active === o.id ? 'active' : ''} onClick={() => goTo(o.id)}>
+                {o.label}
+              </button>
+            </li>
           ))}
         </ul>
-      </section>
-
-      <section>
-        <h3>理解度チェック</h3>
-        {lesson.checks.map((c) => (
-          <details key={c.q} className="review lesson-check">
-            <summary>{inline(c.q)}</summary>
-            <p>{inline(c.a)}</p>
-          </details>
-        ))}
-      </section>
-
-      <section className="lesson-next">
-        <h3>演習で定着させる</h3>
-        <label className="read-toggle">
-          <input type="checkbox" checked={!!read[topic.id]} onChange={toggleRead} /> この章を読み終えた
-        </label>
-        <div className="actions">
-          {practice.map((p, i) => (
-            <button key={p.label} className={i === 0 ? 'primary' : ''} onClick={() => onDrill(p.request)}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div className="lesson-pager">
-        {prev ? (
-          <button onClick={() => onOpen(prev.topicId)}>← {findTopic(prev.topicId)?.name}</button>
-        ) : (
-          <span />
-        )}
-        {next && <button onClick={() => onOpen(next.topicId)}>{findTopic(next.topicId)?.name} →</button>}
-      </div>
-    </article>
+      </aside>
+    </div>
   )
+}
+
+/** 検索語に一致した部分を <mark> にする */
+function highlight(text: string, terms: string[]): ReactNode {
+  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'gi'))
+  return parts.map((p, i) => (i % 2 === 1 ? <mark key={i}>{p}</mark> : <Fragment key={i}>{p}</Fragment>))
 }
 
 /** 文中の **太字** を <strong> にする */
