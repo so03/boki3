@@ -54,6 +54,8 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .topic-name { font-weight: bold; }
 .session-head { display: flex; align-items: baseline; gap: 1rem; }
 .session-head h2 { flex: 1; }
+.paused { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.75rem; margin-bottom: 1rem; border: 2px solid var(--accent); border-radius: 8px; }
+.tag { display: inline-block; margin-left: 0.5rem; padding: 0 0.4rem; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 0.75rem; }
 .question-text { font-size: 1.05rem; padding: 0.75rem; background: var(--subtle); border-radius: 6px; }
 .table-wrap { overflow-x: auto; }
 .journal-table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; table-layout: fixed; }
@@ -143,6 +145,7 @@ details.review summary { cursor: pointer; }
 .amount-keypad .keypad-done { margin-left: auto; height: 2.1rem; font-size: 0.95rem; padding: 0 0.9rem; }
 /* 教科書 */
 .row-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+.topic-list li > button, .row-actions button { white-space: nowrap; flex-shrink: 0; }
 .read-mark { font-size: 0.75rem; font-weight: normal; color: var(--ok); border: 1px solid var(--ok); border-radius: 4px; padding: 0 0.3rem; margin-left: 0.3rem; }
 .lesson-toc { padding-left: 0; }
 .lesson h3 { margin-top: 1.8rem; border-bottom: 1px solid var(--border); padding-bottom: 0.2rem; }
