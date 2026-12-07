@@ -7,14 +7,16 @@ import { PlanView } from './features/plan/PlanView'
 import { TodayView } from './features/plan/TodayView'
 import { SettingsView } from './features/settings/SettingsView'
 import { AnalyticsView } from './features/analytics/AnalyticsView'
+import { LessonView } from './features/lesson/LessonView'
 import { confirmLeaveExam } from './features/mock/guard'
 import { disconnect, startAutoSync } from './lib/sync/sync'
 
-type Tab = 'today' | 'plan' | 'drill' | 'analytics' | 'settings'
+type Tab = 'today' | 'plan' | 'lesson' | 'drill' | 'analytics' | 'settings'
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'today', label: '今日' },
   { id: 'plan', label: '学習計画' },
+  { id: 'lesson', label: '教科書' },
   { id: 'drill', label: '演習' },
   { id: 'analytics', label: '分析' },
   { id: 'settings', label: '設定' },
@@ -44,6 +46,7 @@ function useToday() {
 export default function App() {
   const [tab, setTab] = useState<Tab>('today')
   const [drill, setDrill] = useState<DrillRequest | null>(null)
+  const [lesson, setLesson] = useState<string | null>(null)
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
   const [done, setDone] = useStoredState<DoneMap>('done', () => ({}))
   const todayDate = useToday()
@@ -60,6 +63,12 @@ export default function App() {
   const openDrill = (req: DrillRequest | null) => {
     setDrill(req)
     setTab('drill')
+    window.scrollTo(0, 0)
+  }
+  const openLesson = (topicId: string | null) => {
+    setLesson(topicId)
+    setTab('lesson')
+    window.scrollTo(0, 0)
   }
 
   return (
@@ -75,6 +84,7 @@ export default function App() {
                 if (!confirmLeaveExam()) return
                 setTab(t.id)
                 if (t.id === 'drill') setDrill(null)
+                if (t.id === 'lesson') setLesson(null)
               }}
             >
               {t.label}
@@ -91,14 +101,27 @@ export default function App() {
             done={done}
             onToggle={toggle}
             onDrill={openDrill}
+            onLesson={openLesson}
             onOpenPlan={() => setTab('plan')}
           />
         )}
         {tab === 'plan' && (
-          <PlanView plan={plan} todayDate={todayDate} done={done} onToggle={toggle} onDrill={openDrill} />
+          <PlanView
+            plan={plan}
+            todayDate={todayDate}
+            done={done}
+            onToggle={toggle}
+            onDrill={openDrill}
+            onLesson={openLesson}
+          />
         )}
-        {tab === 'drill' && <DrillView request={drill} onRequest={setDrill} />}
-        {tab === 'analytics' && <AnalyticsView plan={plan} done={done} todayDate={todayDate} onDrill={openDrill} />}
+        {tab === 'lesson' && (
+          <LessonView topicId={lesson} onOpen={openLesson} onDrill={openDrill} todayDate={todayDate} />
+        )}
+        {tab === 'drill' && <DrillView request={drill} onRequest={setDrill} onLesson={openLesson} />}
+        {tab === 'analytics' && (
+          <AnalyticsView plan={plan} done={done} todayDate={todayDate} onDrill={openDrill} onLesson={openLesson} />
+        )}
         {tab === 'settings' && (
           <SettingsView
             settings={settings}

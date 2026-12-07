@@ -3,7 +3,7 @@ import type { WorksheetRecord, WorksheetRecords } from '../../features/worksheet
 import type { MockRecord } from '../../features/mock/mockExam'
 
 /** 端末間で同期する保存キー */
-export const SYNC_KEYS = ['settings', 'done', 'records', 'worksheetRecords', 'mockRecords'] as const
+export const SYNC_KEYS = ['settings', 'done', 'records', 'worksheetRecords', 'mockRecords', 'lessonsRead'] as const
 export type SyncKey = (typeof SYNC_KEYS)[number]
 
 export interface Snapshot {
@@ -77,6 +77,13 @@ export function mergeMockRecords(a: MockRecord[], b: MockRecord[]): MockRecord[]
   return [...byAt.values()].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))
 }
 
+/** 教科書の読了記録を合わせる。同じ章は早い方の日付を採用する */
+export function mergeLessonsRead(a: Record<string, string>, b: Record<string, string>): Record<string, string> {
+  const out = { ...b }
+  for (const [id, at] of Object.entries(a)) if (!out[id] || at < out[id]) out[id] = at
+  return out
+}
+
 /** 同じ計画（開始日・受験日が同じ）か。設定が片方にしかなければ同じとみなす */
 function samePlan(a: unknown, b: unknown): boolean {
   if (!isObject(a) || !isObject(b)) return true
@@ -117,6 +124,9 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
       value = mergeWorksheetRecords(l as WorksheetRecords, r as WorksheetRecords)
     else if (key === 'mockRecords' && Array.isArray(l) && Array.isArray(r))
       value = mergeMockRecords(l as MockRecord[], r as MockRecord[])
+    else if (key === 'lessonsRead' && isObject(l) && isObject(r))
+      // 教科書の読了は両方の端末の分を残す（同じ章は先に読んだ日）
+      value = mergeLessonsRead(l as Record<string, string>, r as Record<string, string>)
     else if (key === 'done' && !samePlan(local.data.settings, remote.data.settings))
       // 試験日・開始日が違えば計画が別物なので、採用した設定と同じ側のチェック状況を使う
       value = settingsFromLocal ? l : r

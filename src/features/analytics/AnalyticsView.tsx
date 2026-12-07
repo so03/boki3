@@ -14,6 +14,7 @@ interface Props {
   done: DoneMap
   todayDate: ISODate
   onDrill: (req: DrillRequest) => void
+  onLesson: (topicId: string) => void
 }
 
 /** 横棒（単一系列）。値はバーの外に文字で出す */
@@ -26,7 +27,7 @@ function Bar({ value, max, label, mark }: { value: number; max: number; label: s
   )
 }
 
-export function AnalyticsView({ plan, done, todayDate, onDrill }: Props) {
+export function AnalyticsView({ plan, done, todayDate, onDrill, onLesson }: Props) {
   const [records] = useStoredState<Records>('records', () => ({}))
   const [mocks] = useStoredState<MockRecord[]>('mockRecords', () => [])
 
@@ -81,7 +82,10 @@ export function AnalyticsView({ plan, done, todayDate, onDrill }: Props) {
                   正答率 {r.rate}%（{r.correct}/{r.attempts}回）
                 </div>
               </div>
-              <button onClick={() => onDrill({ mode: 'topic', topicId: r.topic.id })}>演習する</button>
+              <div className="row-actions">
+                <button onClick={() => onLesson(r.topic.id)}>教科書</button>
+                <button onClick={() => onDrill({ mode: 'topic', topicId: r.topic.id })}>演習する</button>
+              </div>
             </li>
           ))}
         </ul>
