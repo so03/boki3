@@ -11,10 +11,11 @@ interface Props {
   done: DoneMap
   onToggle: (taskId: string) => void
   onDrill: (req: DrillRequest) => void
+  onLesson: (topicId: string) => void
   onOpenPlan: () => void
 }
 
-export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, onOpenPlan }: Props) {
+export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, onLesson, onOpenPlan }: Props) {
   const daysLeft = diffDays(todayDate, examDate)
   const progress = summarizeProgress(plan, done, todayDate)
   const day = plan.find((d) => d.date === todayDate)
@@ -49,7 +50,7 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
           </h2>
           <ul className="task-list">
             {day.tasks.map((t) => (
-              <TaskItem key={t.id} task={t} done={!!done[t.id]} onToggle={() => onToggle(t.id)} onDrill={onDrill} />
+              <TaskItem key={t.id} task={t} done={!!done[t.id]} onToggle={() => onToggle(t.id)} onDrill={onDrill} onLesson={onLesson} />
             ))}
           </ul>
         </>
@@ -77,7 +78,7 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
                     task={{ ...t, title: `${formatShort(d.date)} ${t.title}` }}
                     done={false}
                     onToggle={() => onToggle(t.id)}
-                    onDrill={onDrill}
+                    onDrill={onDrill} onLesson={onLesson}
                     showDetail={false}
                   />
                 )),

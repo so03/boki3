@@ -59,9 +59,10 @@ function sessionTitle(req: DrillRequest): string {
 interface Props {
   request: DrillRequest | null
   onRequest: (req: DrillRequest | null) => void
+  onLesson: (topicId: string) => void
 }
 
-export function DrillView({ request, onRequest }: Props) {
+export function DrillView({ request, onRequest, onLesson }: Props) {
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
 
@@ -113,6 +114,7 @@ export function DrillView({ request, onRequest }: Props) {
           setRecords((r) => recordAnswer(r, id, correct, new Date().toISOString()))
         }
         onExit={() => onRequest(null)}
+        onLesson={onLesson}
       />
     )
   }
@@ -150,9 +152,12 @@ export function DrillView({ request, onRequest }: Props) {
                   {t.parts.join('・')} ／ 正解 {s.mastered}/{s.total}問
                 </div>
               </div>
-              <button disabled={qs.length === 0} onClick={() => onRequest({ mode: 'topic', topicId: t.id })}>
-                {qs.length === 0 ? '準備中' : '解く'}
-              </button>
+              <div className="row-actions">
+                <button onClick={() => onLesson(t.id)}>教科書</button>
+                <button disabled={qs.length === 0} onClick={() => onRequest({ mode: 'topic', topicId: t.id })}>
+                  {qs.length === 0 ? '準備中' : '解く'}
+                </button>
+              </div>
             </li>
           )
         })}
@@ -166,9 +171,10 @@ interface SessionProps {
   questions: JournalQuestion[]
   onAnswered: (questionId: string, correct: boolean) => void
   onExit: () => void
+  onLesson: (topicId: string) => void
 }
 
-function DrillSession({ title, questions, onAnswered, onExit }: SessionProps) {
+function DrillSession({ title, questions, onAnswered, onExit, onLesson }: SessionProps) {
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
   const [fixed] = useState(questions)
   const [index, setIndex] = useState(0)
@@ -222,6 +228,11 @@ function DrillSession({ title, questions, onAnswered, onExit }: SessionProps) {
         }}
         onNext={() => setIndex((i) => i + 1)}
       />
+      <p className="small">
+        <button className="link" onClick={() => onLesson(q.topicId)}>
+          教科書で「{findTopic(q.topicId)?.name}」を確認する
+        </button>
+      </p>
     </section>
   )
 }

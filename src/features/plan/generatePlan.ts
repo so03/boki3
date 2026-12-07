@@ -110,7 +110,7 @@ export function generatePlan(settings: PlanSettings, topics: Topic[] = defaultTo
         id: '',
         kind: 'learn',
         title: `${o.topic.name}${suffix}`,
-        detail: `テキストで要点を学習し、仕訳演習を解く。要点: ${o.topic.summary}`,
+        detail: `教科書で要点を学習し、仕訳演習を解く。要点: ${o.topic.summary}`,
         minutes: round5((learnMinutes * o.overlap) / overlapSum),
         topicId: o.topic.id,
       })
@@ -144,7 +144,7 @@ export function generatePlan(settings: PlanSettings, topics: Topic[] = defaultTo
         id: '',
         kind: 'review',
         title: '模試の見直し・解き直し',
-        detail: '間違えた問題の論点をテキストで確認し、解き直す。',
+        detail: '間違えた問題の論点を教科書で確認し、解き直す。',
         minutes: round5(Math.max(15, perDay - MOCK_MINUTES)),
       })
     } else {

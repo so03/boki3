@@ -3,7 +3,7 @@ import type { WorksheetRecord, WorksheetRecords } from '../../features/worksheet
 import type { MockRecord } from '../../features/mock/mockExam'
 
 /** 端末間で同期する保存キー */
-export const SYNC_KEYS = ['settings', 'done', 'records', 'worksheetRecords', 'mockRecords'] as const
+export const SYNC_KEYS = ['settings', 'done', 'records', 'worksheetRecords', 'mockRecords', 'lessonsRead'] as const
 export type SyncKey = (typeof SYNC_KEYS)[number]
 
 export interface Snapshot {

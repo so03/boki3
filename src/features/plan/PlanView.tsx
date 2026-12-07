@@ -9,9 +9,10 @@ interface Props {
   done: DoneMap
   onToggle: (taskId: string) => void
   onDrill: (req: DrillRequest) => void
+  onLesson: (topicId: string) => void
 }
 
-export function PlanView({ plan, todayDate, done, onToggle, onDrill }: Props) {
+export function PlanView({ plan, todayDate, done, onToggle, onDrill, onLesson }: Props) {
   if (plan.length === 0) return <p>受験日を設定すると学習計画が作られます。</p>
   return (
     <section>
@@ -35,7 +36,7 @@ export function PlanView({ plan, todayDate, done, onToggle, onDrill }: Props) {
                     task={t}
                     done={!!done[t.id]}
                     onToggle={() => onToggle(t.id)}
-                    onDrill={onDrill}
+                    onDrill={onDrill} onLesson={onLesson}
                     showDetail={false}
                   />
                 ))}
