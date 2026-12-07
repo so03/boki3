@@ -27,6 +27,11 @@ export interface Worksheet {
 
 export type WorksheetAnswers = Record<string, string | boolean>
 
+/** 1か所でも記入（チェック）したか */
+export function isWorksheetTouched(answers: WorksheetAnswers | undefined): boolean {
+  return Object.values(answers ?? {}).some((v) => (typeof v === 'string' ? v.trim() !== '' : v))
+}
+
 export function isBlank(cell: unknown): cell is BlankCell {
   return typeof cell === 'object' && cell !== null && 'kind' in cell && 'id' in cell
 }

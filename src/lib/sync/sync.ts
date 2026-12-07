@@ -64,6 +64,14 @@ function applyLocal(local: Snapshot, merged: Snapshot) {
 /** 接続・解除・データ削除のたびに増やし、実行中の同期が古い接続のまま結果を反映しないようにする */
 let generation = 0
 
+/**
+ * 使っている同期用Gistが最も古いものかを、起動時とその後ときどき確かめる。
+ * 2台で同時に接続すると Gist が2つできることがあり、作成直後は一覧に出ないこともあるので、
+ * 接続時だけでなく後からも確かめて、どの端末も最も古い方に揃える（開いたままの端末も含めて）。
+ */
+const GIST_CHECK_INTERVAL_MS = 30 * 60 * 1000
+let gistCheckedAt = 0
+
 let running: Promise<void> | null = null
 let again = false
 
@@ -87,12 +95,23 @@ export function syncNow(): Promise<void> {
 }
 
 async function syncOnce() {
-  const config = loadConfig()
+  let config = loadConfig()
   if (!config) return
   const gen = generation
   const stale = () => gen !== generation
   setStatus({ syncing: true })
   try {
+    if (Date.now() - gistCheckedAt > GIST_CHECK_INTERVAL_MS) {
+      gistCheckedAt = Date.now()
+      // 一覧を読めなくても、いま使っている Gist での同期は続ける（次の確認は間隔をあけてから）
+      const oldest = await findSyncGist(config.token).catch(() => null)
+      if (stale()) return
+      if (oldest && oldest !== config.gistId) {
+        // 別の端末が先に作った Gist に乗り換える。この端末のデータは下の同期でそちらに合わせられる
+        config = { ...config, gistId: oldest }
+        saveStored<SyncConfig>(CONFIG_KEY, config)
+      }
+    }
     const text = await readSyncGist(config.token, config.gistId)
     if (stale()) return
     const remote = text ? parseSnapshot(text) : emptySnapshot()
@@ -123,9 +142,12 @@ export async function connect(token: string): Promise<void> {
     const snap = localSnapshot()
     const now = new Date().toISOString()
     for (const key of SYNC_KEYS) if (snap.data[key] !== undefined) snap.updatedAt[key] ??= now
-    gistId = await createSyncGist(token, JSON.stringify(snap))
+    const created = await createSyncGist(token, JSON.stringify(snap))
+    // 別の端末と同時に接続して Gist が2つできた場合も、どの端末も最も古い方を使う
+    gistId = (await findSyncGist(token)) ?? created
   }
   generation++
+  gistCheckedAt = Date.now()
   saveStored<SyncConfig>(CONFIG_KEY, { token, gistId })
   setStatus({ connected: true, error: undefined })
   await syncNow()
@@ -133,6 +155,7 @@ export async function connect(token: string): Promise<void> {
 
 export function disconnect(): void {
   generation++
+  gistCheckedAt = 0
   saveStored(CONFIG_KEY, null)
   setStatus({ connected: false, syncing: false, lastSyncedAt: undefined, error: undefined })
 }

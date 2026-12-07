@@ -5,13 +5,25 @@ import { pickWeighted, priority, recordAnswer, topicStats, wrongQuestions } from
 describe('records', () => {
   const [a, b] = journalQuestions
   it('解答を記録し、直近の結果で復習対象を決める', () => {
-    let r = recordAnswer({}, a.id, false, 't1')
-    r = recordAnswer(r, b.id, true, 't1')
+    let r = recordAnswer({}, a.id, false, 't1', 'pc')
+    r = recordAnswer(r, b.id, true, 't1', 'pc')
     expect(wrongQuestions([a, b], r)).toEqual([a])
-    r = recordAnswer(r, a.id, true, 't2')
-    expect(r[a.id]).toEqual({ attempts: 2, correct: 1, lastCorrect: true, lastAt: 't2' })
+    r = recordAnswer(r, a.id, true, 't2', 'pc')
+    expect(r[a.id]).toEqual({
+      attempts: 2,
+      correct: 1,
+      lastCorrect: true,
+      lastAt: 't2',
+      byDevice: { pc: { attempts: 2, correct: 1 } },
+    })
     expect(wrongQuestions([a, b], r)).toEqual([])
     expect(topicStats([a, b, journalQuestions[2]], r)).toEqual({ total: 3, tried: 2, mastered: 2 })
+  })
+
+  it('以前の版の記録（端末ごとの回数なし）に足すときは、それまでの回数を引き継ぐ', () => {
+    const r = recordAnswer({ [a.id]: { attempts: 3, correct: 2, lastCorrect: true, lastAt: 't1' } }, a.id, false, 't2', 'pc')
+    expect(r[a.id]).toMatchObject({ attempts: 4, correct: 2, lastCorrect: false, lastAt: 't2' })
+    expect(r[a.id].byDevice).toEqual({ _: { attempts: 3, correct: 2 }, pc: { attempts: 1, correct: 0 } })
   })
 })
 

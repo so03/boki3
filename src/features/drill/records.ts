@@ -1,4 +1,6 @@
 import type { JournalQuestion } from '../../data/journalQuestions'
+import { addCount, countsOf, totalCounts, type DeviceCounts } from '../../lib/deviceCounts'
+import { deviceId } from '../../lib/storage'
 
 export interface QuestionRecord {
   attempts: number
@@ -6,20 +8,23 @@ export interface QuestionRecord {
   /** 直近の解答が正解だったか */
   lastCorrect: boolean
   lastAt: string
+  /** 端末ごとの解答回数（同期で両端末の回数を足し合わせるため）。attempts・correct はこの合計 */
+  byDevice?: DeviceCounts
 }
 
 export type Records = Record<string, QuestionRecord>
 
-export function recordAnswer(records: Records, questionId: string, correct: boolean, at: string): Records {
-  const prev = records[questionId]
+export function recordAnswer(
+  records: Records,
+  questionId: string,
+  correct: boolean,
+  at: string,
+  device: string = deviceId(),
+): Records {
+  const byDevice = addCount(countsOf(records[questionId]), device, correct)
   return {
     ...records,
-    [questionId]: {
-      attempts: (prev?.attempts ?? 0) + 1,
-      correct: (prev?.correct ?? 0) + (correct ? 1 : 0),
-      lastCorrect: correct,
-      lastAt: at,
-    },
+    [questionId]: { ...totalCounts(byDevice), lastCorrect: correct, lastAt: at, byDevice },
   }
 }
 

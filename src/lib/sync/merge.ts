@@ -1,9 +1,19 @@
 import type { QuestionRecord, Records } from '../../features/drill/records'
 import type { WorksheetRecord, WorksheetRecords } from '../../features/worksheet/records'
 import type { MockRecord } from '../../features/mock/mockExam'
+import type { DoneMap } from '../../features/plan/generatePlan'
+import { mergeRecordCounts, totalCounts } from '../deviceCounts'
 
 /** 端末間で同期する保存キー */
-export const SYNC_KEYS = ['settings', 'done', 'records', 'worksheetRecords', 'mockRecords', 'lessonsRead'] as const
+export const SYNC_KEYS = [
+  'settings',
+  'done',
+  'doneChangedAt',
+  'records',
+  'worksheetRecords',
+  'mockRecords',
+  'lessonsRead',
+] as const
 export type SyncKey = (typeof SYNC_KEYS)[number]
 
 export interface Snapshot {
@@ -39,35 +49,46 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-/** 解答回数が多い方（同数なら最終解答が新しい方）を採用する */
-function newer<T extends { attempts: number; lastAt: string }>(a: T | undefined, b: T | undefined): T | undefined {
-  if (!a) return b
-  if (!b) return a
-  if (a.attempts !== b.attempts) return a.attempts > b.attempts ? a : b
-  return a.lastAt >= b.lastAt ? a : b
+/** 最後に解いた方（同時刻なら a） */
+function latest<T extends { lastAt: string }>(a: T, b: T): T {
+  return b.lastAt > a.lastAt ? b : a
 }
 
-function mergeById<T extends { attempts: number; lastAt: string }>(
-  a: Record<string, T>,
-  b: Record<string, T>,
-  combine: (picked: T, other: T | undefined) => T = (p) => p,
-): Record<string, T> {
-  const out: Record<string, T> = {}
-  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const picked = newer(a[id], b[id])!
-    out[id] = combine(picked, picked === a[id] ? b[id] : a[id])
+function mergeById<T>(a: Record<string, T>, b: Record<string, T>, combine: (x: T, y: T) => T): Record<string, T> {
+  const out: Record<string, T> = { ...a }
+  for (const [id, y] of Object.entries(b)) {
+    const x = out[id]
+    // 同じ記録同士は形を変えない（以前の版の記録を同期のたびに書き換えないように）
+    out[id] = x === undefined ? y : stableStringify(x) === stableStringify(y) ? x : combine(x, y)
   }
   return out
 }
 
+/**
+ * 仕訳の演習記録を合わせる。解答回数・正解数は端末ごとに多い方を採って合計し（両方の端末で解いた分を残す）、
+ * 直近の正誤は最後に解いた方を採用する。
+ */
 export function mergeRecords(a: Records, b: Records): Records {
-  return mergeById<QuestionRecord>(a, b)
+  return mergeById<QuestionRecord>(a, b, (x, y) => {
+    const byDevice = mergeRecordCounts(x, y)
+    const last = latest(x, y)
+    return { ...totalCounts(byDevice), lastCorrect: last.lastCorrect, lastAt: last.lastAt, byDevice }
+  })
 }
 
+/** 第2問・第3問形式の記録を合わせる。解答回数は端末ごとに合計し、前回の点数は最後に解いた方、最高点は高い方を採用する */
 export function mergeWorksheetRecords(a: WorksheetRecords, b: WorksheetRecords): WorksheetRecords {
-  return mergeById<WorksheetRecord>(a, b, (p, o) =>
-    o && o.bestScore > p.bestScore ? { ...p, bestScore: o.bestScore } : p,
-  )
+  return mergeById<WorksheetRecord>(a, b, (x, y) => {
+    const byDevice = mergeRecordCounts(x, y)
+    const last = latest(x, y)
+    return {
+      attempts: totalCounts(byDevice).attempts,
+      lastScore: last.lastScore,
+      bestScore: Math.max(x.bestScore, y.bestScore),
+      lastAt: last.lastAt,
+      byDevice,
+    }
+  })
 }
 
 /** 模試の履歴は受験日時で重複を除いて合わせ、古い順に並べる */
@@ -81,6 +102,48 @@ export function mergeMockRecords(a: MockRecord[], b: MockRecord[]): MockRecord[]
 export function mergeLessonsRead(a: Record<string, string>, b: Record<string, string>): Record<string, string> {
   const out = { ...b }
   for (const [id, at] of Object.entries(a)) if (!out[id] || at < out[id]) out[id] = at
+  return out
+}
+
+/** タスクごとの、チェックを最後に付け外しした日時（ISO） */
+export type DoneChangedAt = Record<string, string>
+
+/**
+ * 計画のチェック状況をタスクごとに合わせる。
+ * - 付け外しした日時が分かるタスクは、最後に付け外しした方を採用する（外したチェックも正しく伝わる）
+ * - 日時が同じ（どちらにもない場合を含む）なのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
+ *   以前と同じくチェック状況全体を後から変更した方（aWins）を採用する
+ */
+export function mergeDone(a: DoneMap, aAt: DoneChangedAt, b: DoneMap, bAt: DoneChangedAt, aWins = true): DoneMap {
+  const out: DoneMap = {}
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(aAt), ...Object.keys(bAt)])) {
+    const x = aAt[id]
+    const y = bAt[id]
+    let v: DoneMap[string] | undefined
+    if (x === y) v = !a[id] === !b[id] ? a[id] : aWins ? a[id] : b[id]
+    else v = (x ?? '') > (y ?? '') ? a[id] : b[id]
+    if (v) out[id] = v
+  }
+  return out
+}
+
+/**
+ * チェックを付け外しした日時。端末の時計がずれていても、この端末が知っている最新の操作より後になるようにする
+ * （同期で受け取った他端末の操作を、時計の遅れた端末での操作が上書きできるように）。
+ */
+export function nextChangedAt(changed: DoneChangedAt, now: Date = new Date()): string {
+  let latest = now.getTime()
+  for (const at of Object.values(changed)) {
+    const t = Date.parse(at)
+    if (t >= latest) latest = t + 1
+  }
+  return new Date(latest).toISOString()
+}
+
+/** タスクごとに新しい方の日時を残す */
+export function mergeDoneChangedAt(a: DoneChangedAt, b: DoneChangedAt): DoneChangedAt {
+  const out = { ...a }
+  for (const [id, at] of Object.entries(b)) if (!out[id] || at > out[id]) out[id] = at
   return out
 }
 
@@ -98,8 +161,9 @@ function laterOf(a: string | undefined, b: string | undefined): string | undefin
 
 /**
  * 2つの端末のデータを合わせる。
- * - 演習記録・模試履歴は両方の記録を残す（問題ごとに解答回数の多い方）
- * - 設定・計画のチェック状況は最後に変更した方を採用する
+ * - 演習記録・模試履歴・教科書の読了は両方の記録を残す（解答回数は両端末の分を足し合わせる）
+ * - 計画のチェック状況はタスクごとに、最後に付け外しした方を採用する
+ * - 設定は最後に変更した方を採用する
  */
 export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
   const out = emptySnapshot()
@@ -111,6 +175,8 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
     if (remote.updatedAt[key]) out.updatedAt[key] = remote.updatedAt[key]
   }
   const settingsFromLocal = (local.updatedAt.settings ?? '') >= (remote.updatedAt.settings ?? '')
+  const plansMatch = samePlan(local.data.settings, remote.data.settings)
+  const doneAt = (s: Snapshot): DoneChangedAt => (isObject(s.data.doneChangedAt) ? (s.data.doneChangedAt as DoneChangedAt) : {})
   for (const key of SYNC_KEYS) {
     const l = local.data[key]
     const r = remote.data[key]
@@ -127,9 +193,13 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
     else if (key === 'lessonsRead' && isObject(l) && isObject(r))
       // 教科書の読了は両方の端末の分を残す（同じ章は先に読んだ日）
       value = mergeLessonsRead(l as Record<string, string>, r as Record<string, string>)
-    else if (key === 'done' && !samePlan(local.data.settings, remote.data.settings))
-      // 試験日・開始日が違えば計画が別物なので、採用した設定と同じ側のチェック状況を使う
+    else if ((key === 'done' || key === 'doneChangedAt') && !plansMatch)
+      // 試験日・開始日が違えば計画が別物（タスクIDが日付から作られる）なので、採用した設定と同じ側のチェック状況を使う
       value = settingsFromLocal ? l : r
+    else if (key === 'done' && isObject(l) && isObject(r))
+      value = mergeDone(l as DoneMap, doneAt(local), r as DoneMap, doneAt(remote), (lAt ?? '') >= (rAt ?? ''))
+    else if (key === 'doneChangedAt' && isObject(l) && isObject(r))
+      value = mergeDoneChangedAt(l as DoneChangedAt, r as DoneChangedAt)
     else value = (lAt ?? '') >= (rAt ?? '') ? l : r // 同時刻・どちらも不明ならこの端末を優先
     if (value === undefined) continue
     out.data[key] = value

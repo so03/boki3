@@ -10,6 +10,7 @@ import { AnalyticsView } from './features/analytics/AnalyticsView'
 import { LessonView } from './features/lesson/LessonView'
 import { confirmLeaveExam } from './features/mock/guard'
 import { disconnect, startAutoSync } from './lib/sync/sync'
+import { nextChangedAt, type DoneChangedAt } from './lib/sync/merge'
 
 type Tab = 'today' | 'plan' | 'lesson' | 'drill' | 'analytics' | 'settings'
 
@@ -49,17 +50,21 @@ export default function App() {
   const [lesson, setLesson] = useState<string | null>(null)
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
   const [done, setDone] = useStoredState<DoneMap>('done', () => ({}))
+  const [, setDoneChangedAt] = useStoredState<DoneChangedAt>('doneChangedAt', () => ({}))
   const todayDate = useToday()
   useEffect(() => startAutoSync(), [])
   const plan = useMemo(() => generatePlan(settings), [settings])
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    // 付け外しした日時をタスクごとに残し、同期のときに別の端末で付けたチェックを消さないようにする
+    setDoneChangedAt((c) => ({ ...c, [id]: nextChangedAt(c) }))
     setDone((d) => {
       const next = { ...d }
       if (next[id]) delete next[id]
       else next[id] = todayDate
       return next
     })
+  }
   const openDrill = (req: DrillRequest | null) => {
     setDrill(req)
     setTab('drill')
@@ -126,7 +131,14 @@ export default function App() {
           <SettingsView
             settings={settings}
             onSave={(s) => {
-              if (s.startDate !== settings.startDate || s.examDate !== settings.examDate) setDone({})
+              if (s.startDate !== settings.startDate || s.examDate !== settings.examDate) {
+                // 外したチェックも日時を残し、同期で別の端末の古いチェックが戻ってこないようにする
+                setDoneChangedAt((c) => {
+                  const at = nextChangedAt(c)
+                  return Object.fromEntries([...Object.keys(c), ...Object.keys(done)].map((id) => [id, at]))
+                })
+                setDone({})
+              }
               setSettings(s)
             }}
             onReset={() => {
