@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { journalQuestions } from '../../data/journalQuestions'
+import { emptyDraft } from './journalDraft'
 import { clearSessions, restoreSession, saveSession, withSession } from './session'
 
 describe('演習の進み具合の保存', () => {
@@ -34,7 +35,8 @@ describe('演習の進み具合の保存', () => {
     saveSession('s1', { questionIds: [q1.id, q2.id], results: [true], index: 0 })
     // 解答済みの問題の解説を表示していたところから再開する
     expect(restoreSession('s1')).toEqual({ questions: [q1, q2], results: [true], index: 0 })
-    const draft = { debit: [{ account: '現金', amount: '100' }], credit: [{ account: '', amount: '' }] }
+    const draft = emptyDraft()
+    draft.debit[0] = { account: '現金', amount: '100' }
     saveSession('s1', { questionIds: [q1.id, q2.id], results: [true], index: 1, draft })
     expect(restoreSession('s1')).toEqual({ questions: [q1, q2], results: [true], index: 1, draft })
     expect(restoreSession('none')).toBeNull()
@@ -50,6 +52,10 @@ describe('演習の進み具合の保存', () => {
     const [q1] = journalQuestions
     sessionStorage.setItem('boki3:drillSession:s3', JSON.stringify({ questionIds: [q1.id], results: [1], index: 1 }))
     expect(restoreSession('s3')).toBeNull()
+    // 表示中の問題の位置がおかしければ未解答の問題から、行数の違う入力内容は捨てる
+    const bad = { debit: [], credit: [] }
+    sessionStorage.setItem('boki3:drillSession:s4', JSON.stringify({ questionIds: [q1.id], results: [], index: -1, draft: bad }))
+    expect(restoreSession('s4')).toEqual({ questions: [q1], results: [], index: 0, draft: undefined })
   })
 
   it('保存する演習は直近の10件までにし、まとめて消せる', () => {

@@ -1,6 +1,6 @@
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
 import type { Worksheet } from '../../lib/worksheet'
-import type { JournalDraft } from './JournalInput'
+import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
 
 export type DrillRequest =
   | { mode: 'topic'; topicId: string; session?: string }
@@ -70,6 +70,7 @@ export function clearSessions() {
 function isDraft(v: unknown): v is JournalDraft {
   const isLines = (x: unknown) =>
     Array.isArray(x) &&
+    x.length === JOURNAL_ROWS &&
     x.every((l) => typeof l === 'object' && l !== null && typeof l.account === 'string' && typeof l.amount === 'string')
   return typeof v === 'object' && v !== null && isLines((v as JournalDraft).debit) && isLines((v as JournalDraft).credit)
 }
@@ -90,7 +91,7 @@ export function restoreSession(session: string | undefined): RestoredSession | n
   const questions = questionIds.map((id) => journalQuestions.find((q) => q.id === id))
   // 問題が削除・変更されていたら復元しない
   if (questions.some((q) => !q) || results.length > questions.length) return null
-  const i = index === results.length - 1 || index === results.length ? index : results.length
+  const i = typeof index === 'number' && index >= 0 && (index === results.length - 1 || index === results.length) ? index : results.length
   return {
     questions: questions as JournalQuestion[],
     results,
