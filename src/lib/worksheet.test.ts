@@ -34,5 +34,8 @@ describe('gradeWorksheet', () => {
     expect(r.totalUnits).toBe(3)
     expect(r.score).toBe(6)
   })
+  it('△付きの金額も受け付ける', () => {
+    expect(gradeWorksheet(ws, { n: '△1,000', c1: true, s: '損益' }).score).toBe(10)
+  })
   it('未解答は0点', () => expect(gradeWorksheet(ws, {}).score).toBe(0))
 })

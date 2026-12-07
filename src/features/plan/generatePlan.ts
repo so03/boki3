@@ -163,8 +163,8 @@ export function generatePlan(settings: PlanSettings, topics: Topic[] = defaultTo
           {
             id: '',
             kind: 'practice',
-            title: '第3問対策：精算表・財務諸表',
-            detail: '決算整理事項から精算表または損益計算書・貸借対照表を作成する。',
+            title: '第3問対策：財務諸表',
+            detail: '決算整理事項から損益計算書・貸借対照表を作成する。',
             minutes: round5(rest * 0.5),
             topicId: 'statements',
           },

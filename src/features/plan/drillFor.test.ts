@@ -13,7 +13,7 @@ describe('drillFor', () => {
   })
   it('第2問・第3問対策と試算表は表形式の問題へ', () => {
     expect(drillFor(tasks.find((t) => t.title.startsWith('第2問'))!)).toEqual({ mode: 'worksheet', part: '第2問' })
-    expect(drillFor(tasks.find((t) => t.title.startsWith('第3問'))!)).toEqual({ mode: 'worksheet', part: '第3問' })
+    expect(drillFor(tasks.find((t) => t.title.startsWith('第3問'))!)).toEqual({ mode: 'worksheet', part: '第3問', id: 'q3-fs-1' })
     expect(drillFor(tasks.find((t) => t.kind === 'learn' && t.topicId === 'trial-balance')!)).toEqual({
       mode: 'worksheet',
       part: '第3問',

@@ -43,7 +43,8 @@ export function collectBlanks(ws: Worksheet): BlankCell[] {
 export function isBlankCorrect(blank: BlankCell, value: string | boolean | undefined): boolean {
   switch (blank.kind) {
     case 'number':
-      return typeof value === 'string' && parseAmount(value) === blank.answer
+      // 控除額の欄に「△8,000」「-8000」と書いても正解にする
+      return typeof value === 'string' && parseAmount(value.trim().replace(/^[△▲\-−]/, '')) === blank.answer
     case 'choice':
       return value === blank.answer
     case 'check':
