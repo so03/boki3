@@ -114,7 +114,7 @@ export function WorksheetBody({ worksheet, answers, onChange: set, result = null
           case 'table':
             return (
               <div key={i} className="table-wrap">
-                <table className="ws-table">
+                <table className={`ws-table ${block.header.length > 6 ? 'wide' : ''}`}>
                   {block.caption && <caption>{block.caption}</caption>}
                   <thead>
                     <tr>

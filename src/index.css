@@ -109,3 +109,6 @@ details.review summary { cursor: pointer; }
 .column-fill { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; }
 .column:hover .column-fill { filter: brightness(1.15); }
 .column-label { font-size: 0.7rem; opacity: 0.7; }
+.ws-table.wide th, .ws-table.wide td:not(:first-child) { white-space: nowrap; }
+.ws-table.wide td:first-child { min-width: 7em; }
+.ws-table.wide input.amount { width: 5.5rem; }
