@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { AmountInput } from '../drill/AmountInput'
+import { CopyButton } from '../copy/CopyButton'
+import { worksheetCopyText } from '../../lib/copyText'
 import {
   gradeWorksheet,
   isBlank,
@@ -185,6 +187,7 @@ export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る
               <li key={e}>{e}</li>
             ))}
           </ul>
+          <CopyButton getText={() => worksheetCopyText(worksheet, answers, result.score)} />
           <button className="primary" onClick={onDone}>
             {doneLabel}
           </button>

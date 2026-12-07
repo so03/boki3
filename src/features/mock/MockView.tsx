@@ -12,6 +12,8 @@ import { loadMockResult, saveMockResult } from '../drill/session'
 import { journalQuestions } from '../../data/journalQuestions'
 import { worksheets } from '../../data/worksheets'
 import { WorksheetBody } from '../worksheet/WorksheetForm'
+import { CopyButton } from '../copy/CopyButton'
+import { journalCopyText, worksheetCopyText } from '../../lib/copyText'
 import {
   buildMockExam,
   formatClock,
@@ -33,6 +35,8 @@ interface Props {
 interface Graded {
   record: MockRecord
   journal: boolean[]
+  /** 第1問の自分の解答（コピー用） */
+  drafts: JournalDraft[]
   part2: WorksheetResult[]
   part3: WorksheetResult
   wsAnswers: Record<string, WorksheetAnswers>
@@ -45,6 +49,7 @@ function grade(
 ): Omit<Graded, 'record'> {
   return {
     journal: exam.part1.map((q, i) => isDraftCorrect(q, journalDrafts[i])),
+    drafts: journalDrafts,
     part2: exam.part2.map((w) => gradeWorksheet(w, wsAnswers[w.id] ?? {})),
     part3: gradeWorksheet(exam.part3, wsAnswers[exam.part3.id] ?? {}),
     wsAnswers,
@@ -195,7 +200,7 @@ export function MockView({ session, onExit, onRetry }: Props) {
           wsAnswers,
           record,
         })
-        setGraded({ record, journal, part2, part3, wsAnswers })
+        setGraded({ record, journal, drafts: journalDrafts, part2, part3, wsAnswers })
       }}
     />
   )
@@ -389,6 +394,7 @@ function MockResult({
           </summary>
           <JournalAnswerTable question={q} />
           <p className="small">{q.explanation}</p>
+          <CopyButton getText={() => journalCopyText(q, { draft: graded.drafts[i], correct: graded.journal[i] })} />
         </details>
       ))}
       {[...exam.part2.map((w, i) => ({ w, r: graded.part2[i], label: `第2問 (${i + 1})` })), { w: exam.part3, r: graded.part3, label: '第3問' }].map(
@@ -403,6 +409,7 @@ function MockResult({
                 <li key={e}>{e}</li>
               ))}
             </ul>
+            <CopyButton getText={() => worksheetCopyText(w, graded.wsAnswers[w.id] ?? {}, r.score)} />
           </details>
         ),
       )}
