@@ -5,6 +5,8 @@ import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
 export type DrillRequest =
   | { mode: 'topic'; topicId: string; session?: string }
   | { mode: 'wrong'; session?: string }
+  /** 指定した問題（模試の間違えた・空欄の問題） */
+  | { mode: 'ids'; ids: string[]; session?: string }
   | { mode: 'random'; count: number; session?: string }
   | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
   | { mode: 'mock' }
@@ -14,7 +16,7 @@ export type DrillRequest =
  * 同じ ID から解いていた問題と進み具合を復元する（新しく始めたときは最初から）。
  */
 export function withSession(req: DrillRequest): DrillRequest {
-  if (req.mode !== 'topic' && req.mode !== 'wrong' && req.mode !== 'random') return req
+  if (req.mode !== 'topic' && req.mode !== 'wrong' && req.mode !== 'random' && req.mode !== 'ids') return req
   if (req.session) return req
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`
   return { ...req, session: id }

@@ -59,7 +59,7 @@ export function isBlankCorrect(blank: BlankCell, value: string | boolean | undef
       if (blank.answer === 0 && (value === undefined || (typeof value === 'string' && value.trim() === ''))) return true
       if (typeof value !== 'string') return false
       // 控除額の欄に限り「△8,000」「-8000」と書いても正解にする
-      return parseAmount(blank.deduction ? value.trim().replace(/^[△▲\-−]/, '') : value) === blank.answer
+      return parseAmount(blank.deduction ? value.trim().replace(/^[△▲\-−－]/, '') : value) === blank.answer
     case 'choice':
       return value === blank.answer
     case 'check':

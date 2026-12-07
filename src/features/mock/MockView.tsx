@@ -21,6 +21,8 @@ import {
 
 interface Props {
   onExit: () => void
+  /** 第1問の間違えた・空欄の問題を解き直す */
+  onRetry: (questionIds: string[]) => void
 }
 
 interface Graded {
@@ -31,7 +33,7 @@ interface Graded {
   wsAnswers: Record<string, WorksheetAnswers>
 }
 
-export function MockView({ onExit }: Props) {
+export function MockView({ onExit, onRetry }: Props) {
   const [history, setHistory] = useStoredState<MockRecord[]>('mockRecords', () => [])
   const [, setRecords] = useStoredState<Records>('records', () => ({}))
   const [, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
@@ -91,7 +93,7 @@ export function MockView({ onExit }: Props) {
     )
   }
 
-  if (graded) return <MockResult exam={exam} graded={graded} onExit={onExit} />
+  if (graded) return <MockResult exam={exam} graded={graded} onExit={onExit} onRetry={onRetry} />
 
   return (
     <MockRunner
@@ -112,8 +114,10 @@ export function MockView({ onExit }: Props) {
           wrongJournalIds: exam.part1.filter((_, i) => !journal[i]).map((q) => q.id),
         }
         setHistory((h) => [...h, record])
-        // 第1問は空欄も不正解として記録し、「間違えた問題」から解き直せるようにする（本試験でも空欄は0点）
-        setRecords((r) => exam.part1.reduce((acc, q, i) => recordAnswer(acc, q.id, journal[i], at), r))
+        // 弱点記録（正答率）には手を付けた問題だけを残す。空欄の問題は結果画面から解き直せる
+        setRecords((r) =>
+          exam.part1.reduce((acc, q, i) => (isDraftTouched(journalDrafts[i]) ? recordAnswer(acc, q.id, journal[i], at) : acc), r),
+        )
         setWsRecords((rec) =>
           [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const]
             // 第2問・第3問も、手を付けていない問題は記録しない（最高点・解答回数を未着手の0点で汚さない）
@@ -256,7 +260,17 @@ function MockRunner({
   )
 }
 
-function MockResult({ exam, graded, onExit }: { exam: MockExam; graded: Graded; onExit: () => void }) {
+function MockResult({
+  exam,
+  graded,
+  onExit,
+  onRetry,
+}: {
+  exam: MockExam
+  graded: Graded
+  onExit: () => void
+  onRetry: (questionIds: string[]) => void
+}) {
   const { record } = graded
   const noop = () => {}
   return (
@@ -285,10 +299,16 @@ function MockResult({ exam, graded, onExit }: { exam: MockExam; graded: Graded; 
           </tr>
         </tbody>
       </table>
-      <p className="muted small">第1問で間違えた問題（空欄を含む）は「間違えた問題」から解き直せます。</p>
-      <button className="primary" onClick={onExit}>
-        演習メニューへ
-      </button>
+      <div className="actions">
+        {record.wrongJournalIds.length > 0 && (
+          <button className="primary" onClick={() => onRetry(record.wrongJournalIds)}>
+            第1問の間違えた・空欄の問題を解き直す（{record.wrongJournalIds.length}問）
+          </button>
+        )}
+        <button className={record.wrongJournalIds.length > 0 ? '' : 'primary'} onClick={onExit}>
+          演習メニューへ
+        </button>
+      </div>
 
       <h3>第1問の解答</h3>
       {exam.part1.map((q, i) => (

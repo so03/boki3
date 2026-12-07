@@ -44,6 +44,7 @@ describe('gradeWorksheet', () => {
     expect(gradeWorksheet(d, { d: '△1,000' }).score).toBe(d.maxScore)
     expect(gradeWorksheet(d, { d: '-1000' }).score).toBe(d.maxScore)
     expect(gradeWorksheet(d, { d: '1,000' }).score).toBe(d.maxScore)
+    expect(gradeWorksheet(d, { d: '－１０００' }).score).toBe(d.maxScore)
   })
   it('答えが0の欄は空欄で正解', () => {
     const z: Worksheet = { ...ws, blocks: [{ type: 'table', header: ['a'], rows: [[{ id: 'z', kind: 'number', answer: 0 }]] }] }
