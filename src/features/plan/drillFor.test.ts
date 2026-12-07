@@ -19,7 +19,7 @@ describe('drillFor', () => {
       part: '第3問',
     })
   })
-  it('模試は演習ボタンなし', () => {
-    expect(drillFor(tasks.find((t) => t.kind === 'mock')!)).toBeNull()
+  it('模試タスクは模擬試験へ', () => {
+    expect(drillFor(tasks.find((t) => t.kind === 'mock')!)).toEqual({ mode: 'mock' })
   })
 })

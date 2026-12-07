@@ -1,0 +1,322 @@
+import { useEffect, useRef, useState } from 'react'
+import { PASS_LINE } from '../../lib/score'
+import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
+import { setExamRunning } from './guard'
+import { useStoredState } from '../../lib/storage'
+import { gradeWorksheet, type WorksheetAnswers, type WorksheetResult } from '../../lib/worksheet'
+import { formatShort, today } from '../../lib/date'
+import { JournalAnswerTable, JournalInputTable, type JournalDraft } from '../drill/JournalInput'
+import { emptyDraft, isDraftCorrect, isDraftTouched } from '../drill/journalDraft'
+import { recordAnswer, type Records } from '../drill/records'
+import { WorksheetBody } from '../worksheet/WorksheetForm'
+import {
+  buildMockExam,
+  formatClock,
+  MOCK_MINUTES,
+  PART1_POINTS,
+  totalScore,
+  type MockExam,
+  type MockRecord,
+} from './mockExam'
+
+interface Props {
+  onExit: () => void
+}
+
+interface Graded {
+  record: MockRecord
+  journal: boolean[]
+  part2: WorksheetResult[]
+  part3: WorksheetResult
+  wsAnswers: Record<string, WorksheetAnswers>
+}
+
+export function MockView({ onExit }: Props) {
+  const [history, setHistory] = useStoredState<MockRecord[]>('mockRecords', () => [])
+  const [, setRecords] = useStoredState<Records>('records', () => ({}))
+  const [, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
+  const [exam, setExam] = useState<MockExam | null>(null)
+  const [graded, setGraded] = useState<Graded | null>(null)
+
+  if (!exam) {
+    return (
+      <section>
+        <div className="session-head">
+          <h2>模擬試験（60分）</h2>
+          <button className="link" onClick={onExit}>
+            戻る
+          </button>
+        </div>
+        <ul className="ws-list">
+          <li>本試験と同じ構成です。第1問 仕訳15問（45点）、第2問 2題（20点）、第3問 1題（35点）。</li>
+          <li>制限時間は60分。時間になると自動で採点します。70点以上で合格です。</li>
+          <li>時間配分の目安：第1問 20分 → 第3問 25分 → 第2問 15分。電卓と計算用紙を用意しましょう。</li>
+          <li>試験中に画面を移動したり再読み込みしたりすると中断されます（確認が出ます）。</li>
+        </ul>
+        <button className="primary" onClick={() => setExam(buildMockExam())}>
+          開始する
+        </button>
+        {history.length > 0 && (
+          <>
+            <h3>これまでの結果</h3>
+            <table className="ws-table">
+              <thead>
+                <tr>
+                  <th>日付</th>
+                  <th>第1問</th>
+                  <th>第2問</th>
+                  <th>第3問</th>
+                  <th>合計</th>
+                  <th>時間</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...history].reverse().map((h) => (
+                  <tr key={h.at}>
+                    <td>{formatShort(today(new Date(h.at)))}</td>
+                    <td className="num">{h.part1}</td>
+                    <td className="num">{h.part2}</td>
+                    <td className="num">{h.part3}</td>
+                    <td className="num">
+                      <strong className={h.passed ? 'pass' : 'fail'}>{h.total}</strong>
+                    </td>
+                    <td className="num">{formatClock(h.seconds)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </section>
+    )
+  }
+
+  if (graded) return <MockResult exam={exam} graded={graded} onExit={onExit} />
+
+  return (
+    <MockRunner
+      exam={exam}
+      onFinish={(journalDrafts, wsAnswers, seconds) => {
+        const journal = exam.part1.map((q, i) => isDraftCorrect(q, journalDrafts[i]))
+        const part2 = exam.part2.map((w) => gradeWorksheet(w, wsAnswers[w.id] ?? {}))
+        const part3 = gradeWorksheet(exam.part3, wsAnswers[exam.part3.id] ?? {})
+        const at = new Date().toISOString()
+        const record: MockRecord = {
+          ...totalScore(
+            journal.filter(Boolean).length,
+            part2.map((r) => r.score),
+            part3.score,
+          ),
+          at,
+          seconds,
+          wrongJournalIds: exam.part1.filter((_, i) => !journal[i]).map((q) => q.id),
+        }
+        setHistory((h) => [...h, record])
+        // 弱点記録には手を付けた問題だけを残す（未解答は模試の点数上は不正解）
+        setRecords((r) =>
+          exam.part1.reduce((acc, q, i) => (isDraftTouched(journalDrafts[i]) ? recordAnswer(acc, q.id, journal[i], at) : acc), r),
+        )
+        setWsRecords((rec) =>
+          [...exam.part2.map((w, i) => [w.id, part2[i].score] as const), [exam.part3.id, part3.score] as const].reduce(
+            (acc, [id, score]) => recordWorksheet(acc, id, score, at),
+            rec,
+          ),
+        )
+        setGraded({ record, journal, part2, part3, wsAnswers })
+      }}
+    />
+  )
+}
+
+type Page = { kind: 'journal'; index: number } | { kind: 'part2'; index: number } | { kind: 'part3' }
+
+function MockRunner({
+  exam,
+  onFinish,
+}: {
+  exam: MockExam
+  onFinish: (drafts: JournalDraft[], wsAnswers: Record<string, WorksheetAnswers>, seconds: number) => void
+}) {
+  const [startedAt] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  const [drafts, setDrafts] = useState<JournalDraft[]>(() => exam.part1.map(() => emptyDraft()))
+  const [wsAnswers, setWsAnswers] = useState<Record<string, WorksheetAnswers>>({})
+  const [page, setPage] = useState<Page>({ kind: 'journal', index: 0 })
+  const finished = useRef(false)
+
+  const elapsed = Math.floor((now - startedAt) / 1000)
+  const remaining = MOCK_MINUTES * 60 - elapsed
+
+  const finish = () => {
+    if (finished.current) return
+    finished.current = true
+    onFinish(drafts, wsAnswers, Math.min(elapsed, MOCK_MINUTES * 60))
+  }
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    setExamRunning(true)
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      setExamRunning(false)
+    }
+  }, [])
+  useEffect(() => {
+    if (remaining <= 0) finish()
+  })
+
+  const pages: Page[] = [
+    ...exam.part1.map((_, index): Page => ({ kind: 'journal', index })),
+    ...exam.part2.map((_, index): Page => ({ kind: 'part2', index })),
+    { kind: 'part3' },
+  ]
+  const pageIndex = pages.findIndex((p) => JSON.stringify(p) === JSON.stringify(page))
+  const isAnswered = (i: number) => isDraftTouched(drafts[i])
+
+  const ws = page.kind === 'part2' ? exam.part2[page.index] : page.kind === 'part3' ? exam.part3 : null
+
+  return (
+    <section className="mock">
+      <div className="mock-bar">
+        <span className={`clock ${remaining < 600 ? 'warn' : ''}`}>残り {formatClock(remaining)}</span>
+        <button
+          className="danger"
+          onClick={() => {
+            if (window.confirm('試験を終了して採点します。よろしいですか？')) finish()
+          }}
+        >
+          終了して採点
+        </button>
+      </div>
+      <nav className="mock-nav">
+        <span className="muted small">第1問</span>
+        {exam.part1.map((_, i) => (
+          <button
+            key={i}
+            className={`${page.kind === 'journal' && page.index === i ? 'active' : ''} ${isAnswered(i) ? 'answered' : ''}`}
+            onClick={() => setPage({ kind: 'journal', index: i })}
+          >
+            {i + 1}
+          </button>
+        ))}
+        <span className="muted small">第2問</span>
+        {exam.part2.map((_, i) => (
+          <button
+            key={i}
+            className={page.kind === 'part2' && page.index === i ? 'active' : ''}
+            onClick={() => setPage({ kind: 'part2', index: i })}
+          >
+            ({i + 1})
+          </button>
+        ))}
+        <button className={page.kind === 'part3' ? 'active' : ''} onClick={() => setPage({ kind: 'part3' })}>
+          第3問
+        </button>
+      </nav>
+
+      {page.kind === 'journal' && (
+        <div className="journal">
+          <h3>
+            第1問 ({page.index + 1}) <span className="muted small">{PART1_POINTS}点</span>
+          </h3>
+          <p className="question-text">{exam.part1[page.index].text}</p>
+          <JournalInputTable
+            key={page.index}
+            question={exam.part1[page.index]}
+            value={drafts[page.index]}
+            onChange={(d) => setDrafts((all) => all.map((x, i) => (i === page.index ? d : x)))}
+          />
+        </div>
+      )}
+      {ws && (
+        <div>
+          <h3>
+            {page.kind === 'part2' ? `第2問 (${page.index + 1})` : '第3問'}：{ws.title}{' '}
+            <span className="muted small">{ws.maxScore}点</span>
+          </h3>
+          <WorksheetBody
+            key={ws.id}
+            worksheet={ws}
+            answers={wsAnswers[ws.id] ?? {}}
+            onChange={(id, v) => setWsAnswers((all) => ({ ...all, [ws.id]: { ...all[ws.id], [id]: v } }))}
+          />
+        </div>
+      )}
+
+      <div className="actions">
+        <button disabled={pageIndex <= 0} onClick={() => setPage(pages[pageIndex - 1])}>
+          ← 前へ
+        </button>
+        <button disabled={pageIndex >= pages.length - 1} onClick={() => setPage(pages[pageIndex + 1])}>
+          次へ →
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function MockResult({ exam, graded, onExit }: { exam: MockExam; graded: Graded; onExit: () => void }) {
+  const { record } = graded
+  const noop = () => {}
+  return (
+    <section>
+      <h2>模擬試験の結果</h2>
+      <p className={`big ${record.passed ? 'pass' : 'fail'}`}>
+        {record.total}点 {record.passed ? '合格ライン到達！' : `不合格（${PASS_LINE}点まであと${PASS_LINE - record.total}点）`}
+      </p>
+      <table className="ws-table">
+        <tbody>
+          <tr>
+            <th>第1問</th>
+            <td className="num">{record.part1} / 45</td>
+          </tr>
+          <tr>
+            <th>第2問</th>
+            <td className="num">{record.part2} / 20</td>
+          </tr>
+          <tr>
+            <th>第3問</th>
+            <td className="num">{record.part3} / 35</td>
+          </tr>
+          <tr>
+            <th>所要時間</th>
+            <td className="num">{formatClock(record.seconds)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="muted small">第1問で間違えた問題は「間違えた問題」から解き直せます。</p>
+      <button className="primary" onClick={onExit}>
+        演習メニューへ
+      </button>
+
+      <h3>第1問の解答</h3>
+      {exam.part1.map((q, i) => (
+        <details key={q.id} className={`review ${graded.journal[i] ? 'ok' : 'ng'}`} open={!graded.journal[i]}>
+          <summary>
+            ({i + 1}) {graded.journal[i] ? '○' : '×'} {q.text}
+          </summary>
+          <JournalAnswerTable question={q} />
+          <p className="small">{q.explanation}</p>
+        </details>
+      ))}
+      {[...exam.part2.map((w, i) => ({ w, r: graded.part2[i], label: `第2問 (${i + 1})` })), { w: exam.part3, r: graded.part3, label: '第3問' }].map(
+        ({ w, r, label }) => (
+          <details key={w.id} className="review">
+            <summary>
+              {label}：{w.title} {r.score} / {w.maxScore}点
+            </summary>
+            <WorksheetBody worksheet={w} answers={graded.wsAnswers[w.id] ?? {}} result={r} onChange={noop} />
+            <ul className="ws-list">
+              {w.explanation.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          </details>
+        ),
+      )}
+    </section>
+  )
+}

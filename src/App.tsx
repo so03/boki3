@@ -6,6 +6,7 @@ import { generatePlan, type PlanSettings } from './features/plan/generatePlan'
 import { PlanView } from './features/plan/PlanView'
 import { TodayView } from './features/plan/TodayView'
 import { SettingsView } from './features/settings/SettingsView'
+import { confirmLeaveExam } from './features/mock/guard'
 
 type Tab = 'today' | 'plan' | 'drill' | 'settings'
 
@@ -67,6 +68,7 @@ export default function App() {
               key={t.id}
               className={tab === t.id ? 'active' : ''}
               onClick={() => {
+                if (!confirmLeaveExam()) return
                 setTab(t.id)
                 if (t.id === 'drill') setDrill(null)
               }}

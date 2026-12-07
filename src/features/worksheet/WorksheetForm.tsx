@@ -11,20 +11,16 @@ import {
 
 const yen = (v: number) => v.toLocaleString('ja-JP')
 
-interface Props {
+interface BodyProps {
   worksheet: Worksheet
-  onGraded: (result: WorksheetResult) => void
-  onDone: () => void
-  doneLabel?: string
+  answers: WorksheetAnswers
+  onChange: (id: string, value: string | boolean) => void
+  /** 採点後なら正誤を表示し、入力を無効にする */
+  result?: WorksheetResult | null
 }
 
-/** 第2問・第3問形式（表の穴埋め・選択・チェック）の解答フォーム */
-export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る' }: Props) {
-  const [answers, setAnswers] = useState<WorksheetAnswers>({})
-  const [result, setResult] = useState<WorksheetResult | null>(null)
-
-  const set = (id: string, v: string | boolean) => setAnswers((a) => ({ ...a, [id]: v }))
-
+/** 資料と解答欄の表示（状態は親が持つ） */
+export function WorksheetBody({ worksheet, answers, onChange: set, result = null }: BodyProps) {
   const renderBlank = (b: BlankCell) => {
     const state = result ? (result.blankResults[b.id] ? 'ok' : 'ng') : ''
     const correction =
@@ -143,6 +139,29 @@ export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る
             )
         }
       })}
+    </div>
+  )
+}
+
+interface Props {
+  worksheet: Worksheet
+  onGraded: (result: WorksheetResult) => void
+  onDone: () => void
+  doneLabel?: string
+}
+
+/** 第2問・第3問形式（表の穴埋め・選択・チェック）の解答フォーム */
+export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る' }: Props) {
+  const [answers, setAnswers] = useState<WorksheetAnswers>({})
+  const [result, setResult] = useState<WorksheetResult | null>(null)
+  return (
+    <div>
+      <WorksheetBody
+        worksheet={worksheet}
+        answers={answers}
+        result={result}
+        onChange={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
+      />
       {!result ? (
         <button
           className="primary"
