@@ -37,11 +37,16 @@ Node.js 22 以上と pnpm が必要です（`corepack enable` で package.json �
 
 ```bash
 pnpm install
-pnpm dev          # 開発サーバー起動
+pnpm dev          # 開発サーバー起動（http://localhost:5173/boki3/）
 pnpm test         # テスト実行
 pnpm lint         # Lint
 pnpm build        # 本番ビルド
 ```
+
+## 公開
+
+main に push すると GitHub Actions がテスト・ビルドして GitHub Pages に公開します: https://so03.github.io/boki3/
+（リポジトリの Settings → Pages で Source を「GitHub Actions」にしておく必要があります）
 
 ## ディレクトリ構成
 
