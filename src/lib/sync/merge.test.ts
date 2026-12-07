@@ -193,11 +193,49 @@ describe('nextChangedAt', () => {
 })
 
 describe('mergeLessonsRead', () => {
-  it('両方の端末の読了を残し、同じ章は早い日付を採用する', () => {
-    expect(mergeLessonsRead({ basics: '2026-12-08', cash: '2026-12-09' }, { cash: '2026-12-08', closing: '2026-12-10' })).toEqual({
+  it('両方の端末で読了にした章を残し、同じ章は早い日付を採用する', () => {
+    const a = { basics: '2026-12-08', cash: '2026-12-09' }
+    const aAt = { basics: '2026-12-08T01:00:00Z', cash: '2026-12-09T01:00:00Z' }
+    const b = { cash: '2026-12-08', closing: '2026-12-10' }
+    const bAt = { cash: '2026-12-08T01:00:00Z', closing: '2026-12-10T01:00:00Z' }
+    expect(mergeLessonsRead(a, b, aAt, bAt)).toEqual({ basics: '2026-12-08', cash: '2026-12-08', closing: '2026-12-10' })
+  })
+
+  it('読了を外した操作も、後から行った方が伝わる', () => {
+    const read = { cash: '2026-12-08' }
+    const readAt = { cash: '2026-12-08T01:00:00Z' }
+    const unreadAt = { cash: '2026-12-08T02:00:00Z' }
+    expect(mergeLessonsRead(read, {}, readAt, unreadAt)).toEqual({})
+    expect(mergeLessonsRead({}, read, unreadAt, readAt)).toEqual({})
+    expect(mergeLessonsRead(read, {}, { cash: '2026-12-08T03:00:00Z' }, unreadAt)).toEqual(read)
+  })
+
+  it('日時がない（この版より前の）読了は、どちらかで読了なら残す', () => {
+    expect(mergeLessonsRead({ basics: '2026-12-08' }, { cash: '2026-12-09' }, {}, {}, true)).toEqual({
       basics: '2026-12-08',
-      cash: '2026-12-08',
-      closing: '2026-12-10',
+      cash: '2026-12-09',
     })
+  })
+
+  it('日時が同じなのに状態が違う（古い版で付け外しした）ときは、読了記録全体を後から変更した方を採用する', () => {
+    const at = { cash: '2026-12-08T01:00:00Z' }
+    expect(mergeLessonsRead({ cash: '2026-12-08' }, {}, at, at, false)).toEqual({})
+    expect(mergeLessonsRead({ cash: '2026-12-08' }, {}, at, at, true)).toEqual({ cash: '2026-12-08' })
+  })
+
+  it('同期でも読了を外した操作が伝わる', () => {
+    const at = '2026-12-08T01:00:00Z'
+    const local = {
+      version: 1 as const,
+      data: { lessonsRead: {}, lessonsReadChangedAt: { cash: '2026-12-08T02:00:00Z' } },
+      updatedAt: { lessonsRead: '2026-12-08T02:00:00Z', lessonsReadChangedAt: '2026-12-08T02:00:00Z' },
+    }
+    const remote = {
+      version: 1 as const,
+      data: { lessonsRead: { cash: '2026-12-08' }, lessonsReadChangedAt: { cash: at } },
+      updatedAt: { lessonsRead: at, lessonsReadChangedAt: at },
+    }
+    expect(mergeSnapshots(local, remote).data.lessonsRead).toEqual({})
+    expect(mergeSnapshots(remote, local).data.lessonsRead).toEqual({})
   })
 })

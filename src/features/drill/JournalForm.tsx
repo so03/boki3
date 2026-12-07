@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { JournalQuestion } from '../../data/journalQuestions'
-import { JournalAnswerTable, JournalInputTable } from './JournalInput'
+import { JournalAnswerTable, JournalInputTable, type JournalDraft } from './JournalInput'
 import { emptyDraft, isDraftCorrect } from './journalDraft'
 
 interface Props {
@@ -8,12 +8,20 @@ interface Props {
   onAnswered: (correct: boolean) => void
   onNext: () => void
   isLast: boolean
+  /** 途中から再開するときの入力内容と、解答済みならその正誤 */
+  initialDraft?: JournalDraft
+  initialResult?: boolean | null
+  onDraftChange?: (draft: JournalDraft) => void
 }
 
 /** 本試験（CBT）と同じく、勘定科目をプルダウンで選び金額を入力する仕訳フォーム */
-export function JournalForm({ question, onAnswered, onNext, isLast }: Props) {
-  const [draft, setDraft] = useState(emptyDraft)
-  const [result, setResult] = useState<boolean | null>(null)
+export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft, initialResult = null, onDraftChange }: Props) {
+  const [draft, setDraftState] = useState(() => initialDraft ?? emptyDraft())
+  const [result, setResult] = useState<boolean | null>(initialResult)
+  const setDraft = (d: JournalDraft) => {
+    setDraftState(d)
+    onDraftChange?.(d)
+  }
   const answered = result !== null
 
   return (

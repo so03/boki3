@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
 import { findTopic, topics } from '../../data/topics'
 import { worksheets } from '../../data/worksheets'
@@ -8,14 +8,11 @@ import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
 import { WorksheetForm } from '../worksheet/WorksheetForm'
 import { MockView } from '../mock/MockView'
 import { JournalForm } from './JournalForm'
+import type { JournalDraft } from './JournalInput'
+import { restoreSession, saveSession, type DrillRequest } from './session'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
-export type DrillRequest =
-  | { mode: 'topic'; topicId: string }
-  | { mode: 'wrong' }
-  | { mode: 'random'; count: number }
-  | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
-  | { mode: 'mock' }
+export type { DrillRequest } from './session'
 
 function shuffle<T>(items: T[]): T[] {
   const a = [...items]
@@ -109,6 +106,7 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
       <DrillSession
         key={JSON.stringify(request)}
         title={sessionTitle(request)}
+        session={request.session}
         questions={pickQuestions(request, records)}
         onAnswered={(id, correct) =>
           setRecords((r) => recordAnswer(r, id, correct, new Date().toISOString()))
@@ -168,17 +166,26 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
 
 interface SessionProps {
   title: string
+  /** 進み具合を保存・復元する ID */
+  session?: string
   questions: JournalQuestion[]
   onAnswered: (questionId: string, correct: boolean) => void
   onExit: () => void
   onLesson: (topicId: string) => void
 }
 
-function DrillSession({ title, questions, onAnswered, onExit, onLesson }: SessionProps) {
+function DrillSession({ title, session, questions, onAnswered, onExit, onLesson }: SessionProps) {
+  // 途中で教科書を開いて戻ってきたら、解いていた問題・入力内容・解説の表示まで復元する
+  const [saved] = useState(() => restoreSession(session))
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
-  const [fixed] = useState(questions)
-  const [index, setIndex] = useState(0)
-  const [results, setResults] = useState<boolean[]>([])
+  const [fixed] = useState(() => saved?.questions ?? questions)
+  const [results, setResults] = useState<boolean[]>(() => saved?.results ?? [])
+  const [index, setIndex] = useState(() => saved?.index ?? 0)
+  const [draft, setDraft] = useState<JournalDraft | undefined>(() => saved?.draft)
+
+  useEffect(() => {
+    saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
+  }, [session, fixed, results, index, draft])
 
   if (fixed.length === 0) {
     return (
@@ -222,11 +229,17 @@ function DrillSession({ title, questions, onAnswered, onExit, onLesson }: Sessio
         key={q.id}
         question={q}
         isLast={index === fixed.length - 1}
+        initialDraft={draft}
+        initialResult={index < results.length ? results[index] : null}
+        onDraftChange={setDraft}
         onAnswered={(correct) => {
           setResults((r) => [...r, correct])
           onAnswered(q.id, correct)
         }}
-        onNext={() => setIndex((i) => i + 1)}
+        onNext={() => {
+          setIndex((i) => i + 1)
+          setDraft(undefined)
+        }}
       />
       <p className="small">
         <button className="link" onClick={() => onLesson(q.topicId)}>
