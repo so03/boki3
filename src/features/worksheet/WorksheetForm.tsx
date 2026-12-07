@@ -38,6 +38,7 @@ export function WorksheetBody({ worksheet, answers, onChange: set, result = null
         return (
           <span className={`blank ${state}`}>
             <AmountInput
+              deduction={b.deduction}
               label={b.id}
               disabled={!!result}
               value={(answers[b.id] as string) ?? ''}

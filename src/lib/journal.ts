@@ -31,6 +31,8 @@ export function parseAmount(raw: string): number {
 export function formatAmountInput(raw: string): string {
   // 先頭の △・マイナス（控除額の欄）は残したまま整形する
   const m = raw.trim().match(/^([△▲\-−－]?)(.*)$/)!
+  // △だけ（数字なし）は空欄にする
+  if (m[1] && m[2].trim() === '') return ''
   const v = parseAmount(m[2])
   if (Number.isNaN(v)) return raw
   // 数値に変換せず数字列のまま区切るので、桁数が多くても数字が変わらない
@@ -109,4 +111,23 @@ export function readAmountJa(raw: string): string | null {
     .map((p) => p.n.toLocaleString('ja-JP') + p.unit)
   // △0 のような符号つきの0は、ただの0と読む
   return parts.length ? sign + parts.join('') + '円' : '0円'
+}
+
+/** 選択範囲を消す。選択がなければカーソルの前の1文字を消す（テンキーの ⌫）。 */
+export function deleteBackward(
+  value: string,
+  start: number | null,
+  end: number | null,
+): { value: string; caret: number } {
+  const s = Math.min(start ?? value.length, value.length)
+  const e = Math.max(s, Math.min(end ?? s, value.length))
+  if (s !== e) return { value: value.slice(0, s) + value.slice(e), caret: s }
+  if (s === 0) return { value, caret: 0 }
+  return { value: value.slice(0, s - 1) + value.slice(s), caret: s - 1 }
+}
+
+/** 先頭の △ を付け外しする（控除額の欄のテンキー）。 */
+export function toggleDeduction(value: string): string {
+  const v = value.trim()
+  return /^[△▲\-−－]/.test(v) ? v.slice(1) : '△' + v
 }

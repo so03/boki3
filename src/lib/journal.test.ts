@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAmountInput, insertAtSelection, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
+import { deleteBackward, formatAmountInput, insertAtSelection, toggleDeduction, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
 
 const expected = {
   debit: [
@@ -31,6 +31,7 @@ describe('formatAmountInput', () => {
     expect(formatAmountInput('△8000')).toBe('△8,000')
     expect(formatAmountInput('12345678901234567890')).toBe('12,345,678,901,234,567,890')
     expect(formatAmountInput('007')).toBe('7')
+    expect(formatAmountInput('△')).toBe('')
   })
 })
 
@@ -43,6 +44,25 @@ describe('insertAtSelection', () => {
   it('位置が分からなければ末尾に足す', () => {
     expect(insertAtSelection('8', '000', null, null)).toEqual({ value: '8000', caret: 4 })
     expect(insertAtSelection('8', '000', 9, 9)).toEqual({ value: '8000', caret: 4 })
+  })
+})
+
+describe('deleteBackward', () => {
+  it('カーソルの前の1文字か、選択範囲を消す', () => {
+    expect(deleteBackward('5000', 4, 4)).toEqual({ value: '500', caret: 3 })
+    expect(deleteBackward('5000', 1, 1)).toEqual({ value: '000', caret: 0 })
+    expect(deleteBackward('12345', 1, 4)).toEqual({ value: '15', caret: 1 })
+    expect(deleteBackward('5', 0, 0)).toEqual({ value: '5', caret: 0 })
+    expect(deleteBackward('50', null, null)).toEqual({ value: '5', caret: 1 })
+  })
+})
+
+describe('toggleDeduction', () => {
+  it('先頭の△を付け外しする', () => {
+    expect(toggleDeduction('8,000')).toBe('△8,000')
+    expect(toggleDeduction('△8,000')).toBe('8,000')
+    expect(toggleDeduction('-8000')).toBe('8000')
+    expect(toggleDeduction('')).toBe('△')
   })
 })
 
