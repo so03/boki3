@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { diffDays, formatShort, type ISODate } from '../../lib/date'
-import type { DrillRequest } from '../drill/DrillView'
+import { PausedDrillBanner, type DrillRequest } from '../drill/DrillView'
+import { loadPausedDrill } from '../drill/session'
 import { catchUp } from '../analytics/analytics'
 import { phaseLabels, summarizeProgress, type DoneMap, type PlanDay } from './generatePlan'
 import { TaskItem } from './TaskItem'
@@ -21,6 +23,18 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
   const day = plan.find((d) => d.date === todayDate)
   const behind = catchUp(plan, done, todayDate, examDate)
   const overdue = plan.filter((d) => diffDays(d.date, todayDate) > 0 && d.tasks.some((t) => !done[t.id]))
+  // 演習を「中断」するとこの画面に戻ってくることが多いので、続きからもここで出す
+  const [paused, setPaused] = useState(loadPausedDrill)
+  useEffect(() => {
+    // 別のタブで解き終わった・やめたときに出しっぱなしにしない
+    const refresh = () => setPaused(loadPausedDrill())
+    window.addEventListener('storage', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   return (
     <section>
@@ -42,6 +56,8 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
       <p className="muted small">
         計画全体の進捗 {progress.percent}%（{progress.doneTasks}/{progress.totalTasks} タスク）
       </p>
+
+      {paused && <PausedDrillBanner paused={paused} onResume={onDrill} onDiscard={() => setPaused(null)} />}
 
       {day ? (
         <>

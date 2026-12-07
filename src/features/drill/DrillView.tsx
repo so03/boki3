@@ -19,6 +19,7 @@ import {
   saveSession,
   setCurrentDrill,
   type DrillRequest,
+  type PausedDrill,
 } from './session'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
@@ -70,10 +71,14 @@ function sessionTitle(req: DrillRequest): string {
 interface Props {
   request: DrillRequest | null
   onRequest: (req: DrillRequest | null) => void
+  /** 演習を始めた画面へ戻る（「中断」・解き終わったとき） */
+  onExit: () => void
+  /** 戻り先を表すボタンの文言 */
+  exitLabel: string
   onLesson: (topicId: string) => void
 }
 
-export function DrillView({ request, onRequest, onLesson }: Props) {
+export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: Props) {
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
 
@@ -82,7 +87,8 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
       <MockView
         key={request.session}
         session={request.session}
-        onExit={() => onRequest(null)}
+        onExit={onExit}
+        exitLabel={exitLabel}
         onRetry={(ids) => onRequest({ mode: 'ids', ids })}
       />
     )
@@ -96,7 +102,7 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
             <h2>
               {ws.part}：{ws.title}
             </h2>
-            <button className="link" onClick={() => onRequest({ mode: 'worksheet', part: ws.part })}>
+            <button className="link" onClick={onExit}>
               中断
             </button>
           </div>
@@ -105,8 +111,8 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
             worksheet={ws}
             keepDraft
             onGraded={(r) => setWsRecords((rec) => recordWorksheet(rec, ws.id, r.score, new Date().toISOString()))}
-            onDone={() => onRequest({ mode: 'worksheet', part: ws.part })}
-            doneLabel="問題一覧へ"
+            onDone={onExit}
+            doneLabel={exitLabel}
           />
         </section>
       )
@@ -115,10 +121,11 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
       <section>
         <div className="session-head">
           <h2>{request.part}形式の問題</h2>
-          <button className="link" onClick={() => onRequest(null)}>
-            演習メニューへ
+          <button className="link" onClick={onExit}>
+            {exitLabel}
           </button>
         </div>
+        <p className="muted small">{partDescriptions[request.part]}</p>
         <WorksheetList part={request.part} records={wsRecords} onOpen={(id) => onRequest({ ...request, id })} />
       </section>
     )
@@ -135,13 +142,63 @@ export function DrillView({ request, onRequest, onLesson }: Props) {
         onAnswered={(id, correct) =>
           setRecords((r) => recordAnswer(r, id, correct, new Date().toISOString()))
         }
-        onExit={() => onRequest(null)}
+        onExit={onExit}
+        exitLabel={exitLabel}
         onLesson={onLesson}
       />
     )
   }
 
   return <DrillMenu records={records} wsRecords={wsRecords} onRequest={onRequest} onLesson={onLesson} />
+}
+
+/** 第2問・第3問で何が問われるか（演習メニューの見出しに出す） */
+const partNames: Record<Worksheet['part'], string> = {
+  第2問: '勘定記入・補助簿など（20点）',
+  第3問: '決算（35点）',
+}
+
+const partDescriptions: Record<Worksheet['part'], string> = {
+  第2問: '勘定の記入、商品有高帳などの補助簿、語句の穴埋めなど、仕訳以外の個別の問題です。',
+  第3問: '決算整理を反映して、精算表・財務諸表（損益計算書・貸借対照表）・決算整理後残高試算表を作る問題です。',
+}
+
+/** 途中でやめた仕訳演習（演習メニューと「今日」の画面に出す） */
+export function PausedDrillBanner({
+  paused,
+  onResume,
+  onDiscard,
+}: {
+  paused: PausedDrill
+  onResume: (req: DrillRequest) => void
+  onDiscard: () => void
+}) {
+  return (
+    <div className="paused">
+      <div>
+        <strong>中断中：</strong>
+        {sessionTitle(paused.request)}
+        <div className="muted small">
+          {paused.position}問目から（全{paused.total}問）
+        </div>
+      </div>
+      <div className="row-actions">
+        <button
+          className="link"
+          onClick={() => {
+            if (!window.confirm('中断中の演習をやめますか？（解いた問題の正誤は記録済みです）')) return
+            discardPausedDrill()
+            onDiscard()
+          }}
+        >
+          やめる
+        </button>
+        <button className="primary" onClick={() => onResume(paused.request)}>
+          続きから
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function DrillMenu({
@@ -160,48 +217,30 @@ function DrillMenu({
   return (
     <section>
       <h2>演習</h2>
-      {paused && (
-        <div className="paused">
-          <div>
-            <strong>中断中：</strong>
-            {sessionTitle(paused.request)}
-            <div className="muted small">
-              {paused.position}問目から（全{paused.total}問）
-            </div>
-          </div>
-          <div className="row-actions">
-            <button
-              className="link"
-              onClick={() => {
-                if (!window.confirm('中断中の演習をやめますか？（解いた問題の正誤は記録済みです）')) return
-                discardPausedDrill()
-                setPaused(null)
-              }}
-            >
-              やめる
-            </button>
-            <button className="primary" onClick={() => onRequest(paused.request)}>
-              続きから
-            </button>
-          </div>
-        </div>
-      )}
+      {paused && <PausedDrillBanner paused={paused} onResume={onRequest} onDiscard={() => setPaused(null)} />}
       <div className="actions">
         <button className="primary" onClick={() => onRequest({ mode: 'mock' })}>
           模擬試験（60分）
         </button>
         <button onClick={() => onRequest({ mode: 'random', count: 15 })}>
-          第1問形式：15問（弱点優先）
+          第1問形式（仕訳）：15問（弱点優先）
         </button>
         <button disabled={wrongCount === 0} onClick={() => onRequest({ mode: 'wrong' })}>
           間違えた問題（{wrongCount}問）
         </button>
       </div>
-      <h3>第2問・第3問形式</h3>
-      <WorksheetList records={wsRecords} onOpen={(id) => {
-        const ws = worksheets.find((w) => w.id === id)!
-        onRequest({ mode: 'worksheet', part: ws.part, id })
-      }} />
+      <p className="muted small">
+        本試験は3つの大問で出題されます。第1問は仕訳（45点）、第2問は勘定記入・補助簿などの個別問題（20点）、第3問は決算（35点）です。
+      </p>
+      {(['第2問', '第3問'] as const).map((part) => (
+        <div key={part}>
+          <h3>
+            {part}形式 <span className="muted small">{partNames[part]}</span>
+          </h3>
+          <p className="muted small">{partDescriptions[part]}</p>
+          <WorksheetList part={part} records={wsRecords} onOpen={(id) => onRequest({ mode: 'worksheet', part, id })} />
+        </div>
+      ))}
       <h3>論点別（仕訳）</h3>
       <ul className="topic-list">
         {topics.map((t) => {
@@ -237,10 +276,11 @@ interface SessionProps {
   questions: JournalQuestion[]
   onAnswered: (questionId: string, correct: boolean) => void
   onExit: () => void
+  exitLabel: string
   onLesson: (topicId: string) => void
 }
 
-function DrillSession({ request, title, session, questions, onAnswered, onExit, onLesson }: SessionProps) {
+function DrillSession({ request, title, session, questions, onAnswered, onExit, exitLabel, onLesson }: SessionProps) {
   // 途中で教科書を開いて戻ってきたら、解いていた問題・入力内容・解説の表示まで復元する
   const [saved] = useState(() => restoreSession(session))
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
@@ -251,7 +291,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
 
   useEffect(() => {
     saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
-    // 最後まで解いたら「続きから」に出さない。途中なら、中断・画面移動のあとに演習メニューから再開できるようにする
+    // 最後まで解いたら「続きから」に出さない。途中なら、中断・画面移動のあとに演習メニューや「今日」の画面から再開できるようにする
     // （1問目を開いただけなら、前に中断した演習を残しておく）
     if (index >= fixed.length) finishCurrentDrill(session)
     else if (results.length > 0 || (draft && isDraftTouched(draft))) setCurrentDrill(request)
@@ -275,9 +315,9 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
         <p className="big">
           {correct} / {fixed.length} 問正解
         </p>
-        {correct < fixed.length && <p>間違えた問題は「間違えた問題」から解き直せます。</p>}
+        {correct < fixed.length && <p>間違えた問題は、演習メニューの「間違えた問題」から解き直せます。</p>}
         <button className="primary" onClick={onExit}>
-          演習メニューへ
+          {exitLabel}
         </button>
       </section>
     )
