@@ -107,5 +107,6 @@ export function readAmountJa(raw: string): string | null {
     .map((g, i) => ({ n: Number(g), unit: units[groups.length - 1 - i] }))
     .filter((p) => p.n > 0)
     .map((p) => p.n.toLocaleString('ja-JP') + p.unit)
-  return sign + (parts.length ? parts.join('') : '0') + '円'
+  // △0 のような符号つきの0は、ただの0と読む
+  return parts.length ? sign + parts.join('') + '円' : '0円'
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatAmountInput, insertAtSelection, readAmountJa } from '../../lib/journal'
 
@@ -11,14 +11,33 @@ const GAP = 4
 
 interface KeysPos {
   top: number
-  right: number
+  left: number
+}
+
+/**
+ * 入力補助を置く位置。次の行の入力欄を隠さないよう、同じ行の入力欄の左（科目欄の上）に出す。
+ * 左に入りきらないときだけ入力欄の下（下がキーボードで隠れるなら上）に出す。
+ */
+function placeKeys(input: HTMLElement, keys: HTMLElement): KeysPos {
+  const r = input.getBoundingClientRect()
+  const w = keys.offsetWidth
+  const vv = window.visualViewport
+  const viewTop = vv ? vv.offsetTop : 0
+  const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+  const clampTop = (t: number) => Math.max(viewTop + GAP, Math.min(t, viewBottom - GAP - KEYS_HEIGHT))
+  const leftSide = r.left - GAP - w
+  if (leftSide >= GAP) return { top: clampTop(r.top + r.height / 2 - KEYS_HEIGHT / 2), left: leftSide }
+  const below = r.bottom + GAP
+  const top = below + KEYS_HEIGHT > viewBottom ? r.top - GAP - KEYS_HEIGHT : below
+  const maxLeft = document.documentElement.clientWidth - GAP - w
+  return { top: clampTop(top), left: Math.max(GAP, Math.min(r.right - w, maxLeft)) }
 }
 
 /**
  * 金額の入力欄。数字キーボードを出し、入力を終えたら桁区切り（50,000）で表示し直す。
  * 入力中は整形しないので、カーソル位置が飛ばない。
  *
- * 入力中は欄のすぐ下に「00」「000」ボタンと金額の読み（5万円など）を出し、
+ * 入力中は欄の横に「00」「000」ボタンと金額の読み（5万円など）を出し、
  * 0の数を数えずに入力・確認できるようにする。PC では k キーでも「000」を入れられる。
  */
 export function AmountInput({
@@ -35,10 +54,13 @@ export function AmountInput({
   className?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const keysRef = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState(false)
   const [pos, setPos] = useState<KeysPos | null>(null)
   // 差し込み後に戻すカーソル位置（value の反映後に設定する）
   const pendingCaret = useRef<number | null>(null)
+  // フォーカス中に無効になっても blur が来ないブラウザがあるので、ここで閉じる
+  if (disabled && focused) setFocused(false)
   const open = focused && !disabled
 
   useLayoutEffect(() => {
@@ -48,34 +70,36 @@ export function AmountInput({
     pendingCaret.current = null
   }, [value])
 
-  // 補助ボタンは画面に固定して出す（表の横スクロール枠で切れないように）。
+  const place = useCallback(() => {
+    const input = inputRef.current
+    const keys = keysRef.current
+    if (!input || !keys) return
+    const next = placeKeys(input, keys)
+    setPos((p) => (p && p.top === next.top && p.left === next.left ? p : next))
+  }, [])
+
+  // 開いたときと、読みが変わって幅が変わったときに置き直す。
+  // 描画前に測って置き直すので、前回の位置が一瞬見えることはない
+  useLayoutEffect(() => {
+    if (open) place()
+  }, [open, value, place])
+
+  // 補助は画面に固定して出す（表の横スクロール枠で切れないように）。
   // スクロールやキーボードの開閉で入力欄が動いたら追いかける。
   useEffect(() => {
     if (!open) return
-    const place = () => {
-      const el = inputRef.current
-      if (!el) return
-      const r = el.getBoundingClientRect()
-      const vv = window.visualViewport
-      const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
-      // 下に入らない（キーボードに隠れる）ときは上に出す
-      const below = r.bottom + GAP
-      const top = below + KEYS_HEIGHT > viewBottom ? r.top - GAP - KEYS_HEIGHT : below
-      const right = Math.max(GAP, document.documentElement.clientWidth - r.right)
-      setPos((p) => (p && p.top === top && p.right === right ? p : { top, right }))
-    }
-    place()
-    window.addEventListener('scroll', place, { capture: true, passive: true })
-    window.addEventListener('resize', place)
-    window.visualViewport?.addEventListener('resize', place)
-    window.visualViewport?.addEventListener('scroll', place)
+    const onMove = place
+    window.addEventListener('scroll', onMove, { capture: true, passive: true })
+    window.addEventListener('resize', onMove)
+    window.visualViewport?.addEventListener('resize', onMove)
+    window.visualViewport?.addEventListener('scroll', onMove)
     return () => {
-      window.removeEventListener('scroll', place, { capture: true })
-      window.removeEventListener('resize', place)
-      window.visualViewport?.removeEventListener('resize', place)
-      window.visualViewport?.removeEventListener('scroll', place)
+      window.removeEventListener('scroll', onMove, { capture: true })
+      window.removeEventListener('resize', onMove)
+      window.visualViewport?.removeEventListener('resize', onMove)
+      window.visualViewport?.removeEventListener('scroll', onMove)
     }
-  }, [open])
+  }, [open, place])
 
   const insert = (text: string) => {
     const el = inputRef.current
@@ -100,7 +124,8 @@ export function AmountInput({
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocused(true)}
         onKeyDown={(e) => {
-          // PC: k（キロ）で 000 を入れる
+          // PC: k（キロ）で 000 を入れる。日本語入力の変換中は邪魔しない
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if ((e.key === 'k' || e.key === 'K') && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault()
             insert('000')
@@ -113,13 +138,13 @@ export function AmountInput({
         }}
       />
       {open &&
-        pos &&
         createPortal(
           <div
+            ref={keysRef}
             className="amount-keys"
             role="group"
             aria-label={`${label}の入力補助`}
-            style={{ top: pos.top, right: pos.right }}
+            style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: 'hidden' }}
             // 押しても入力欄からフォーカスを外さない（キーボードを閉じない）
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}

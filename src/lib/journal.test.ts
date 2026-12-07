@@ -56,6 +56,7 @@ describe('readAmountJa', () => {
     expect(readAmountJa('300000000')).toBe('3億円')
     expect(readAmountJa('100005000')).toBe('1億5,000円')
     expect(readAmountJa('△8000')).toBe('△8,000円')
+    expect(readAmountJa('△000')).toBe('0円')
   })
   it('読めない入力は null', () => {
     expect(readAmountJa('')).toBeNull()
