@@ -68,8 +68,43 @@ function write<T>(key: string, value: T): void {
   changeListeners.forEach((l) => l(key))
 }
 
+/**
+ * 画面を通さずに保存値を書き換える（学習時間の記録など）。
+ * 同じブラウザの別のタブが書き足した分を消さないよう、メモリ上の値ではなく保存されている値を読んでから書き換える。
+ */
+export function updateStored<T>(key: string, fallback: T, fn: (prev: T) => T): void {
+  const stored = loadStored<T | undefined>(key, undefined)
+  const prev = stored !== undefined ? stored : cache.has(key) ? (cache.get(key) as T) : fallback
+  write(key, fn(prev))
+}
+
+/** 同じブラウザの別のタブが書き換えたら、メモリ上の値も読み直すキー */
+const sharedKeys = new Set<string>()
+
+/**
+ * key を別のタブと共有する。別のタブが書き足した分を、このタブの古い値で同期・上書きして消さないように、
+ * 書き換えられたらメモリ上の値を読み直して画面にも反映する。
+ */
+export function shareAcrossTabs(key: string): void {
+  if (sharedKeys.size === 0 && typeof window !== 'undefined') {
+    window.addEventListener('storage', (e) => {
+      if (!e.key?.startsWith(PREFIX)) return
+      const k = e.key.slice(PREFIX.length)
+      if (!sharedKeys.has(k) || !cache.has(k)) return
+      cache.set(k, loadStored<unknown>(k, undefined))
+      listeners.get(k)?.forEach((l) => l())
+    })
+  }
+  sharedKeys.add(key)
+}
+
 /** 保存値を読む（未保存なら undefined）。画面で使用中ならその値を返す。 */
 export function peekStored(key: string): unknown {
+  // 別のタブと共有するキーは、保存されている最新の値を使う
+  if (sharedKeys.has(key)) {
+    const stored = loadStored<unknown>(key, undefined)
+    if (stored !== undefined) return stored
+  }
   return cache.has(key) ? cache.get(key) : loadStored<unknown>(key, undefined)
 }
 

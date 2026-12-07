@@ -14,6 +14,9 @@ import { confirmLeaveExam } from './features/mock/guard'
 import { disconnect, startAutoSync } from './lib/sync/sync'
 import { nextChangedAt, type DoneChangedAt } from './lib/sync/merge'
 import { formatHash, parseHash, type Route, type Tab } from './lib/route'
+import { LogView } from './features/log/LogView'
+import { useStudyTimer } from './features/log/useStudyTimer'
+import type { Activity } from './features/log/studyLog'
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'today', label: '今日' },
@@ -21,6 +24,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'lesson', label: '教科書' },
   { id: 'drill', label: '演習' },
   { id: 'analytics', label: '分析' },
+  { id: 'log', label: '日記' },
   { id: 'settings', label: '設定' },
 ]
 
@@ -112,6 +116,8 @@ function originLabel(from: Origin | undefined): string {
       return '教科書へ戻る'
     case 'analytics':
       return '分析へ戻る'
+    case 'log':
+      return '日記へ戻る'
     case 'settings':
       return '設定へ戻る'
     case 'drill':
@@ -177,6 +183,20 @@ function useAppLocation() {
   return { loc, navId, navigate, replace, current }
 }
 
+/** いま開いている画面で記録する学習の種類（学習していない画面では null） */
+function activityOf(loc: AppLocation): Activity | null {
+  if (loc.tab === 'lesson') return 'lesson'
+  if (loc.tab !== 'drill' || !loc.drill) return null
+  switch (loc.drill.mode) {
+    case 'mock':
+      return 'mock'
+    case 'worksheet':
+      return loc.drill.id ? 'worksheet' : null
+    default:
+      return 'journal'
+  }
+}
+
 export default function App() {
   const { loc, navId, navigate, replace, current } = useAppLocation()
   const { tab, drill } = loc
@@ -188,6 +208,7 @@ export default function App() {
   const [font] = useStoredState<AppFont>(APP_FONT_KEY, defaultAppFont)
   useEffect(() => applyAppFont(toAppFont(font)), [font])
   const plan = useMemo(() => generatePlan(settings), [settings])
+  useStudyTimer(activityOf(loc))
 
   const toggle = (id: string) => {
     // 付け外しした日時をタスクごとに残し、同期のときに別の端末で付けたチェックを消さないようにする
@@ -284,6 +305,7 @@ export default function App() {
         {tab === 'analytics' && (
           <AnalyticsView plan={plan} done={done} todayDate={todayDate} onDrill={openDrill} onLesson={openLesson} />
         )}
+        {tab === 'log' && <LogView settings={settings} todayDate={todayDate} />}
         {tab === 'settings' && (
           <SettingsView
             settings={settings}

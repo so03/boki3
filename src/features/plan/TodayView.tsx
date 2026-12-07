@@ -5,6 +5,7 @@ import { loadPausedDrill } from '../drill/session'
 import { catchUp } from '../analytics/analytics'
 import { phaseLabels, summarizeProgress, type DoneMap, type PlanDay } from './generatePlan'
 import { TaskItem } from './TaskItem'
+import { DiaryInput, TodayStudyTime } from '../log/LogView'
 
 interface Props {
   plan: PlanDay[]
@@ -73,6 +74,11 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
       ) : (
         daysLeft > 0 && <p>今日の予定はありません。</p>
       )}
+
+      <div className="today-diary">
+        <TodayStudyTime todayDate={todayDate} />
+        <DiaryInput date={todayDate} placeholder="今日のひとこと（つまずいたこと・気づいたこと・気分など）" />
+      </div>
 
       {overdue.length > 0 && (
         <div className="notice">

@@ -3,6 +3,8 @@ import type { WorksheetRecord, WorksheetRecords } from '../../features/worksheet
 import type { MockRecord } from '../../features/mock/mockExam'
 import type { DoneMap } from '../../features/plan/generatePlan'
 import { mergeRecordCounts, totalCounts } from '../deviceCounts'
+import { mergeStudyLog, type StudyLog } from '../../features/log/studyLog'
+import { mergeDiary, type Diary } from '../../features/log/diary'
 
 /** 端末間で同期する保存キー */
 export const SYNC_KEYS = [
@@ -14,6 +16,8 @@ export const SYNC_KEYS = [
   'mockRecords',
   'lessonsRead',
   'lessonsReadChangedAt',
+  'studyLog',
+  'diary',
 ] as const
 export type SyncKey = (typeof SYNC_KEYS)[number]
 
@@ -185,6 +189,7 @@ function laterOf(a: string | undefined, b: string | undefined): string | undefin
 /**
  * 2つの端末のデータを合わせる。
  * - 演習記録・模試履歴は両方の記録を残す（解答回数は両端末の分を足し合わせる）
+ * - 日ごとの学習記録は端末ごとに大きい方を採って両端末の分を残し、日記は日付ごとに後から書いた方を採用する
  * - 計画のチェック状況・教科書の読了は、タスク・章ごとに最後に付け外しした方を採用する
  * - 設定は最後に変更した方を採用する
  */
@@ -222,6 +227,9 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
         changedAt(remote, 'lessonsReadChangedAt'),
         (lAt ?? '') >= (rAt ?? ''),
       )
+    // 学習記録・日記は、片方が壊れていても（オブジェクトでなくても）もう片方を残す
+    else if (key === 'studyLog') value = mergeStudyLog(l as StudyLog, r as StudyLog)
+    else if (key === 'diary') value = mergeDiary(l as Diary, r as Diary)
     else if (key === 'lessonsReadChangedAt' && isObject(l) && isObject(r))
       value = mergeDoneChangedAt(l as DoneChangedAt, r as DoneChangedAt)
     else if ((key === 'done' || key === 'doneChangedAt') && !plansMatch)
