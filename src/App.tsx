@@ -48,7 +48,10 @@ function useToday() {
 /** 演習を始めた画面（「中断」・解き終わりでここへ戻る） */
 interface Origin {
   hash: string
+  /** 第2問・第3問の問題一覧から始めたときの一覧 */
   drill: DrillRequest | null
+  /** 問題一覧を開いた画面（一覧へ戻ったあと、さらにそこへ戻れるように） */
+  from?: Origin
 }
 
 /** 画面の場所。演習の内容（DrillRequest）と始めた画面は URL に出さず、履歴の state に持つ */
@@ -87,8 +90,14 @@ const sameLocation = (a: AppLocation, b: AppLocation) =>
 function originOf(loc: AppLocation): Origin {
   const inSession = loc.tab === 'drill' && loc.drill && !(loc.drill.mode === 'worksheet' && !loc.drill.id)
   if (inSession) return loc.from ?? { hash: formatHash({ tab: 'drill' }), drill: null }
-  return { hash: formatHash(loc), drill: loc.tab === 'drill' ? loc.drill : null }
+  return loc.tab === 'drill' && loc.drill
+    ? { hash: formatHash(loc), drill: loc.drill, from: loc.from }
+    : { hash: formatHash(loc), drill: null }
 }
+
+/** 戻り先に開き直してよい演習（問題一覧だけ。模試などが勝手に始まらないように） */
+const listOnly = (drill: DrillRequest | null | undefined): DrillRequest | null =>
+  drill && drill.mode === 'worksheet' && !drill.id ? drill : null
 
 /** 戻り先のボタンの文言 */
 function originLabel(from: Origin | undefined): string {
@@ -197,7 +206,8 @@ export default function App() {
     const from = current.current.from
     if (!from) return navigate({ tab: 'drill', drill: null })
     const route = parseHash(from.hash)
-    navigate({ ...route, drill: route.tab === 'drill' ? from.drill : null })
+    const drill = route.tab === 'drill' ? listOnly(from.drill) : null
+    navigate({ ...route, drill, from: drill ? from.from : undefined })
   }
   const openLesson = (topicId: string | null, section?: string) =>
     navigate({ tab: 'lesson', lessonId: topicId ?? undefined, section, drill: null })

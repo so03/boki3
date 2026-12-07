@@ -291,7 +291,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
 
   useEffect(() => {
     saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
-    // 最後まで解いたら「続きから」に出さない。途中なら、中断・画面移動のあとに演習メニューから再開できるようにする
+    // 最後まで解いたら「続きから」に出さない。途中なら、中断・画面移動のあとに演習メニューや「今日」の画面から再開できるようにする
     // （1問目を開いただけなら、前に中断した演習を残しておく）
     if (index >= fixed.length) finishCurrentDrill(session)
     else if (results.length > 0 || (draft && isDraftTouched(draft))) setCurrentDrill(request)

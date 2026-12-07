@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { diffDays, formatShort, type ISODate } from '../../lib/date'
 import { PausedDrillBanner, type DrillRequest } from '../drill/DrillView'
 import { loadPausedDrill } from '../drill/session'
@@ -25,6 +25,16 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
   const overdue = plan.filter((d) => diffDays(d.date, todayDate) > 0 && d.tasks.some((t) => !done[t.id]))
   // 演習を「中断」するとこの画面に戻ってくることが多いので、続きからもここで出す
   const [paused, setPaused] = useState(loadPausedDrill)
+  useEffect(() => {
+    // 別のタブで解き終わった・やめたときに出しっぱなしにしない
+    const refresh = () => setPaused(loadPausedDrill())
+    window.addEventListener('storage', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   return (
     <section>
