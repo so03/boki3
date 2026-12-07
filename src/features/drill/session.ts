@@ -1,5 +1,6 @@
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
 import type { Worksheet } from '../../lib/worksheet'
+import type { JournalDraft } from './JournalInput'
 
 export type DrillRequest =
   | { mode: 'topic'; topicId: string; session?: string }
@@ -19,18 +20,25 @@ export function withSession(req: DrillRequest): DrillRequest {
   return { ...req, session: id }
 }
 
-interface SavedSession {
+export interface SavedSession {
   questionIds: string[]
   results: boolean[]
+  /** 表示中の問題（解答済みなら results.length - 1、未解答なら results.length） */
+  index: number
+  /** 表示中の問題の入力内容 */
+  draft?: JournalDraft
 }
 
-const SESSION_PREFIX = 'boki3:drillSession:'
+export const SESSION_PREFIX = 'boki3:drillSession:'
+const LIST_KEY = SESSION_PREFIX + '_list'
+/** 保存しておく演習の数（タブを開いたまま何度も演習を始めても増え続けないように） */
+const MAX_SESSIONS = 10
 
-function loadSession(session: string | undefined): SavedSession | null {
+function loadSession(session: string | undefined): unknown {
   if (!session) return null
   try {
     const raw = sessionStorage.getItem(SESSION_PREFIX + session)
-    return raw ? (JSON.parse(raw) as SavedSession) : null
+    return raw ? JSON.parse(raw) : null
   } catch {
     return null
   }
@@ -40,17 +48,53 @@ export function saveSession(session: string | undefined, saved: SavedSession) {
   if (!session) return
   try {
     sessionStorage.setItem(SESSION_PREFIX + session, JSON.stringify(saved))
+    const raw = sessionStorage.getItem(LIST_KEY)
+    const list = (raw ? (JSON.parse(raw) as string[]) : []).filter((s) => s !== session)
+    list.push(session)
+    for (const old of list.splice(0, Math.max(0, list.length - MAX_SESSIONS))) sessionStorage.removeItem(SESSION_PREFIX + old)
+    sessionStorage.setItem(LIST_KEY, JSON.stringify(list))
   } catch {
     // 保存できなければ復元をあきらめる
   }
 }
 
-export function restoreSession(session: string | undefined): { questions: JournalQuestion[]; results: boolean[] } | null {
-  const saved = loadSession(session)
-  if (!saved || !Array.isArray(saved.questionIds) || !Array.isArray(saved.results)) return null
-  const questions = saved.questionIds.map((id) => journalQuestions.find((q) => q.id === id))
-  // 問題が削除・変更されていたら復元しない
-  if (questions.some((q) => !q) || saved.results.length > questions.length) return null
-  return { questions: questions as JournalQuestion[], results: saved.results }
+/** 保存した演習の進み具合をすべて消す（学習データの削除と一緒に） */
+export function clearSessions() {
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(SESSION_PREFIX)) sessionStorage.removeItem(key)
+  } catch {
+    // 使えない環境では何もしない
+  }
 }
 
+function isDraft(v: unknown): v is JournalDraft {
+  const isLines = (x: unknown) =>
+    Array.isArray(x) &&
+    x.every((l) => typeof l === 'object' && l !== null && typeof l.account === 'string' && typeof l.amount === 'string')
+  return typeof v === 'object' && v !== null && isLines((v as JournalDraft).debit) && isLines((v as JournalDraft).credit)
+}
+
+export interface RestoredSession {
+  questions: JournalQuestion[]
+  results: boolean[]
+  index: number
+  draft?: JournalDraft
+}
+
+export function restoreSession(session: string | undefined): RestoredSession | null {
+  const saved = loadSession(session) as Partial<SavedSession> | null
+  if (!saved || typeof saved !== 'object') return null
+  const { questionIds, results, index, draft } = saved
+  if (!Array.isArray(questionIds) || !questionIds.every((id) => typeof id === 'string')) return null
+  if (!Array.isArray(results) || !results.every((r) => typeof r === 'boolean')) return null
+  const questions = questionIds.map((id) => journalQuestions.find((q) => q.id === id))
+  // 問題が削除・変更されていたら復元しない
+  if (questions.some((q) => !q) || results.length > questions.length) return null
+  const i = index === results.length - 1 || index === results.length ? index : results.length
+  return {
+    questions: questions as JournalQuestion[],
+    results,
+    index: i,
+    draft: isDraft(draft) && i < questions.length ? draft : undefined,
+  }
+}

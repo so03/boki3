@@ -8,6 +8,7 @@ import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
 import { WorksheetForm } from '../worksheet/WorksheetForm'
 import { MockView } from '../mock/MockView'
 import { JournalForm } from './JournalForm'
+import type { JournalDraft } from './JournalInput'
 import { restoreSession, saveSession, type DrillRequest } from './session'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
@@ -174,17 +175,17 @@ interface SessionProps {
 }
 
 function DrillSession({ title, session, questions, onAnswered, onExit, onLesson }: SessionProps) {
-  // 途中で教科書を開いて戻ってきたら、解いていた問題と進み具合を復元する
+  // 途中で教科書を開いて戻ってきたら、解いていた問題・入力内容・解説の表示まで復元する
   const [saved] = useState(() => restoreSession(session))
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
   const [fixed] = useState(() => saved?.questions ?? questions)
   const [results, setResults] = useState<boolean[]>(() => saved?.results ?? [])
-  // 解答済みの問題から戻ってきたときは次の問題から（同じ問題を二重に記録しない）
-  const [index, setIndex] = useState(() => saved?.results.length ?? 0)
+  const [index, setIndex] = useState(() => saved?.index ?? 0)
+  const [draft, setDraft] = useState<JournalDraft | undefined>(() => saved?.draft)
 
   useEffect(() => {
-    saveSession(session, { questionIds: fixed.map((q) => q.id), results })
-  }, [session, fixed, results])
+    saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
+  }, [session, fixed, results, index, draft])
 
   if (fixed.length === 0) {
     return (
@@ -228,11 +229,17 @@ function DrillSession({ title, session, questions, onAnswered, onExit, onLesson 
         key={q.id}
         question={q}
         isLast={index === fixed.length - 1}
+        initialDraft={draft}
+        initialResult={index < results.length ? results[index] : null}
+        onDraftChange={setDraft}
         onAnswered={(correct) => {
           setResults((r) => [...r, correct])
           onAnswered(q.id, correct)
         }}
-        onNext={() => setIndex((i) => i + 1)}
+        onNext={() => {
+          setIndex((i) => i + 1)
+          setDraft(undefined)
+        }}
       />
       <p className="small">
         <button className="link" onClick={() => onLesson(q.topicId)}>

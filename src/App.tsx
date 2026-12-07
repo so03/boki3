@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, today } from './lib/date'
 import { clearStored, useStoredState } from './lib/storage'
 import { DrillView, type DrillRequest } from './features/drill/DrillView'
-import { withSession } from './features/drill/session'
+import { clearSessions, withSession } from './features/drill/session'
 import { generatePlan, type DoneMap, type PlanSettings } from './features/plan/generatePlan'
 import { PlanView } from './features/plan/PlanView'
 import { TodayView } from './features/plan/TodayView'
@@ -227,6 +227,7 @@ export default function App() {
             onReset={() => {
               disconnect()
               clearStored()
+              clearSessions()
               window.location.reload()
             }}
           />

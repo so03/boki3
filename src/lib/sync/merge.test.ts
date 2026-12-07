@@ -210,9 +210,17 @@ describe('mergeLessonsRead', () => {
     expect(mergeLessonsRead(read, {}, { cash: '2026-12-08T03:00:00Z' }, unreadAt)).toEqual(read)
   })
 
-  it('日時で決まらないとき（古い版で付け外しした）は、読了記録全体を後から変更した方を採用する', () => {
-    expect(mergeLessonsRead({ cash: '2026-12-08' }, {}, {}, {}, false)).toEqual({})
-    expect(mergeLessonsRead({ cash: '2026-12-08' }, {}, {}, {}, true)).toEqual({ cash: '2026-12-08' })
+  it('日時がない（この版より前の）読了は、どちらかで読了なら残す', () => {
+    expect(mergeLessonsRead({ basics: '2026-12-08' }, { cash: '2026-12-09' }, {}, {}, true)).toEqual({
+      basics: '2026-12-08',
+      cash: '2026-12-09',
+    })
+  })
+
+  it('日時が同じなのに状態が違う（古い版で付け外しした）ときは、読了記録全体を後から変更した方を採用する', () => {
+    const at = { cash: '2026-12-08T01:00:00Z' }
+    expect(mergeLessonsRead({ cash: '2026-12-08' }, {}, at, at, false)).toEqual({})
+    expect(mergeLessonsRead({ cash: '2026-12-08' }, {}, at, at, true)).toEqual({ cash: '2026-12-08' })
   })
 
   it('同期でも読了を外した操作が伝わる', () => {

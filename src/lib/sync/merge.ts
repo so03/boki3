@@ -102,8 +102,9 @@ export function mergeMockRecords(a: MockRecord[], b: MockRecord[]): MockRecord[]
 /**
  * 教科書の読了記録を章ごとに合わせる。
  * - 読了の付け外しした日時が分かる章は、最後に付け外しした方を採用する（外したチェックも伝わる）
- * - 日時が同じ（どちらにもない場合を含む）なのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
- *   読了記録全体を後から変更した方（aWins）を採用する
+ * - どちらにも日時がない（この版より前に読了にした）章は、以前と同じくどちらかで読了なら読了とする
+ * - 日時が同じなのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
+ *   読了記録全体を後から変更した方（aWins）を採用する（古い版と混在している間は、外したチェックが戻ることがある）
  * - どちらも読了なら早い方の日付を残す
  */
 export function mergeLessonsRead(
@@ -119,6 +120,7 @@ export function mergeLessonsRead(
     const y = bAt[id]
     let v: string | undefined
     if (a[id] && b[id]) v = a[id] < b[id] ? a[id] : b[id]
+    else if (!x && !y) v = a[id] ?? b[id]
     else if (x === y) v = aWins ? a[id] : b[id]
     else v = (x ?? '') > (y ?? '') ? a[id] : b[id]
     if (v) out[id] = v
