@@ -14,7 +14,10 @@ const isCoarse = () => window.matchMedia(COARSE).matches
 
 /** 同じ画面で次にある、入力できる金額欄 */
 function nextAmountInput(from: HTMLInputElement): HTMLInputElement | null {
-  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-amount]')).filter((el) => !el.disabled)
+  // 無効な欄・表示されていない欄（閉じた details など）は飛ばす
+  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-amount]')).filter(
+    (el) => el === from || (!el.disabled && el.getClientRects().length > 0),
+  )
   const i = all.indexOf(from)
   return i >= 0 ? (all[i + 1] ?? null) : null
 }
@@ -126,16 +129,32 @@ export function AmountInput({
     }
   }, [popover, place])
 
-  // スマホ：テンキーと入力欄以外をタップしたら入力を終える（iOS はタップだけでは blur しないことがある）
+  // スマホ：テンキーと入力欄以外（ボタンなども含む）をタップしたら入力を終える（iOS はタップだけでは blur しないことがある）。
+  // スクロールのために指を動かしたときは閉じない。他の入力欄・プルダウンはそのままフォーカスが移るので任せる
   useEffect(() => {
     if (!open || !touch) return
+    let start: { x: number; y: number } | null = null
     const onDown = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (t === inputRef.current || (t instanceof Element && t.closest('.amount-keypad'))) return
-      inputRef.current?.blur()
+      const t = e.target
+      const inside = t instanceof Element && (t === inputRef.current || t.closest('.amount-keypad'))
+      const focusable = t instanceof Element && t.closest('input, select, textarea')
+      start = inside || focusable ? null : { x: e.clientX, y: e.clientY }
+    }
+    const onUp = (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) inputRef.current?.blur()
+      start = null
+    }
+    const onCancel = () => {
+      start = null
     }
     document.addEventListener('pointerdown', onDown, true)
-    return () => document.removeEventListener('pointerdown', onDown, true)
+    document.addEventListener('pointerup', onUp, true)
+    document.addEventListener('pointercancel', onCancel, true)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('pointerup', onUp, true)
+      document.removeEventListener('pointercancel', onCancel, true)
+    }
   }, [open, touch])
 
   const insert = (text: string) => {
@@ -165,9 +184,9 @@ export function AmountInput({
         return onChange(next)
       }
       case 'next': {
-        const next = nextAmountInput(el)
-        if (next) next.focus()
-        else el.blur()
+        // 開いた後に欄が増減していることもあるので、押したときに探し直す
+        nextAmountInput(el)?.focus()
+        if (document.activeElement === el) el.blur()
         return
       }
       case 'done':

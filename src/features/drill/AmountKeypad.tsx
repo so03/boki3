@@ -34,26 +34,33 @@ export function AmountKeypad({
 }) {
   const padRef = useRef<HTMLDivElement>(null)
 
-  // ページの下にテンキーの高さぶんの余白を足し、入力欄がテンキーに隠れていたら上へ送る
+  // ページの下にテンキーの高さぶんの余白を足し、入力欄がテンキーに隠れていたら上へ送る。
+  // 画面の回転などでテンキーの高さが変わったら合わせ直す
   useLayoutEffect(() => {
     const pad = padRef.current
-    const input = inputRef.current
     if (!pad) return
     openKeypads++
-    const h = pad.offsetHeight
-    document.body.style.paddingBottom = `${h}px`
-    if (input) {
+    const fit = () => {
+      const h = pad.offsetHeight
+      document.body.style.paddingBottom = `${h}px`
+      const input = inputRef.current
+      if (!input) return
       const r = input.getBoundingClientRect()
       const visibleBottom = window.innerHeight - h - 8
       if (r.bottom > visibleBottom) window.scrollBy({ top: r.bottom - visibleBottom })
       else if (r.top < 8) window.scrollBy({ top: r.top - 8 })
     }
+    fit()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => fit())
+    ro?.observe(pad)
     return () => {
+      ro?.disconnect()
       openKeypads--
-      // 次の欄のテンキーが続けて開くときは余白を残す
-      requestAnimationFrame(() => {
+      // 次の欄のテンキーが続けて開くときは余白を残す。
+      // タップで閉じたときは、そのタップ（クリック）が済むまで待ってから外し、押した場所がずれないようにする
+      setTimeout(() => {
         if (openKeypads === 0) document.body.style.paddingBottom = ''
-      })
+      }, 400)
     }
   }, [inputRef])
 
