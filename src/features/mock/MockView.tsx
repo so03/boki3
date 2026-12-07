@@ -28,6 +28,8 @@ interface Props {
   /** 採点結果を保存・復元する ID */
   session?: string
   onExit: () => void
+  /** 戻り先を表すボタンの文言 */
+  exitLabel?: string
   /** 第1問の間違えた・空欄の問題を解き直す */
   onRetry: (questionIds: string[]) => void
 }
@@ -92,7 +94,7 @@ function restoreGraded(session: string | undefined): { exam: MockExam; graded: G
   }
 }
 
-export function MockView({ session, onExit, onRetry }: Props) {
+export function MockView({ session, onExit, exitLabel = '演習メニューへ', onRetry }: Props) {
   const [history, setHistory] = useStoredState<MockRecord[]>('mockRecords', () => [])
   const [, setRecords] = useStoredState<Records>('records', () => ({}))
   const [, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
@@ -163,7 +165,7 @@ export function MockView({ session, onExit, onRetry }: Props) {
     )
   }
 
-  if (graded) return <MockResult exam={exam} graded={graded} onExit={onExit} onRetry={onRetry} />
+  if (graded) return <MockResult exam={exam} graded={graded} onExit={onExit} exitLabel={exitLabel} onRetry={onRetry} />
 
   return (
     <MockRunner
@@ -340,11 +342,13 @@ function MockResult({
   exam,
   graded,
   onExit,
+  exitLabel,
   onRetry,
 }: {
   exam: MockExam
   graded: Graded
   onExit: () => void
+  exitLabel: string
   onRetry: (questionIds: string[]) => void
 }) {
   const { record } = graded
@@ -382,7 +386,7 @@ function MockResult({
           </button>
         )}
         <button className={record.wrongJournalIds.length > 0 ? '' : 'primary'} onClick={onExit}>
-          演習メニューへ
+          {exitLabel}
         </button>
       </div>
 

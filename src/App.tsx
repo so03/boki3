@@ -45,13 +45,27 @@ function useToday() {
   return value
 }
 
-/** 画面の場所。演習の内容（DrillRequest）は URL に出さず、履歴の state に持つ */
+/** 演習を始めた画面（「中断」・解き終わりでここへ戻る） */
+interface Origin {
+  hash: string
+  drill: DrillRequest | null
+}
+
+/** 画面の場所。演習の内容（DrillRequest）と始めた画面は URL に出さず、履歴の state に持つ */
 interface AppLocation extends Route {
   drill: DrillRequest | null
+  from?: Origin
 }
 
 interface HistoryState {
   drill?: DrillRequest | null
+  from?: Origin
+}
+
+const stateOf = (loc: AppLocation): HistoryState => ({ drill: loc.drill, from: loc.from })
+
+function isOrigin(v: unknown): v is Origin {
+  return typeof v === 'object' && v !== null && typeof (v as Origin).hash === 'string'
 }
 
 function readLocation(): AppLocation {
@@ -60,11 +74,41 @@ function readLocation(): AppLocation {
   // 模試は「戻る」やリロードで勝手に始まらないよう、採点済み（結果画面を開き直す）のときだけ履歴から復元する
   const saved = route.tab === 'drill' ? state?.drill : null
   const drill = saved && (saved.mode !== 'mock' || loadMockResult(saved.session)) ? saved : null
-  return { ...route, drill }
+  const from = drill && isOrigin(state?.from) ? state.from : undefined
+  return { ...route, drill, from }
 }
 
 const sameLocation = (a: AppLocation, b: AppLocation) =>
-  formatHash(a) === formatHash(b) && JSON.stringify(a.drill) === JSON.stringify(b.drill)
+  formatHash(a) === formatHash(b) &&
+  JSON.stringify(a.drill) === JSON.stringify(b.drill) &&
+  JSON.stringify(a.from) === JSON.stringify(b.from)
+
+/** 演習を始める画面。解いている途中・結果画面から次の演習を始めたときは、最初に始めた画面を引き継ぐ */
+function originOf(loc: AppLocation): Origin {
+  const inSession = loc.tab === 'drill' && loc.drill && !(loc.drill.mode === 'worksheet' && !loc.drill.id)
+  if (inSession) return loc.from ?? { hash: formatHash({ tab: 'drill' }), drill: null }
+  return { hash: formatHash(loc), drill: loc.tab === 'drill' ? loc.drill : null }
+}
+
+/** 戻り先のボタンの文言 */
+function originLabel(from: Origin | undefined): string {
+  if (!from) return '演習メニューへ'
+  const route = parseHash(from.hash)
+  switch (route.tab) {
+    case 'today':
+      return '今日の画面へ戻る'
+    case 'plan':
+      return '学習計画へ戻る'
+    case 'lesson':
+      return '教科書へ戻る'
+    case 'analytics':
+      return '分析へ戻る'
+    case 'settings':
+      return '設定へ戻る'
+    case 'drill':
+      return from.drill ? '問題一覧へ戻る' : '演習メニューへ'
+  }
+}
 
 /**
  * 画面の場所を URL と同期する。ブラウザの「戻る」「進む」、ブックマーク、リロードで同じ画面を開ける。
@@ -79,17 +123,17 @@ function useAppLocation() {
     window.history.scrollRestoration = 'manual'
     // 古い URL（ハッシュなし・#sec-1 など）を正しい形にそろえる
     const initial = current.current
-    window.history.replaceState({ drill: initial.drill } satisfies HistoryState, '', formatHash(initial))
+    window.history.replaceState(stateOf(initial), '', formatHash(initial))
     const onPop = () => {
       const next = readLocation()
       // 手入力や古いリンク（#sec-1 など）で知らない形になったら、正しい形に書き直す
       if (formatHash(next) !== window.location.hash) {
-        window.history.replaceState({ drill: next.drill } satisfies HistoryState, '', formatHash(next))
+        window.history.replaceState(stateOf(next), '', formatHash(next))
       }
       if (sameLocation(next, current.current)) return
       if (!confirmLeaveExam()) {
         // 移動を取り消す（試験の画面の履歴を積み直す）
-        window.history.pushState({ drill: current.current.drill } satisfies HistoryState, '', formatHash(current.current))
+        window.history.pushState(stateOf(current.current), '', formatHash(current.current))
         return
       }
       current.current = next
@@ -107,7 +151,7 @@ function useAppLocation() {
 
   const navigate = useCallback((next: AppLocation) => {
     const hash = formatHash(next)
-    const state: HistoryState = { drill: next.drill }
+    const state = stateOf(next)
     if (sameLocation(next, current.current)) window.history.replaceState(state, '', hash)
     else window.history.pushState(state, '', hash)
     current.current = next
@@ -117,15 +161,15 @@ function useAppLocation() {
 
   /** 履歴を積まずに URL だけ書き換える（読んでいる見出しの記録など。再描画・スクロールはしない） */
   const replace = useCallback((next: AppLocation) => {
-    window.history.replaceState({ drill: next.drill } satisfies HistoryState, '', formatHash(next))
+    window.history.replaceState(stateOf(next), '', formatHash(next))
     current.current = next
   }, [])
 
-  return { loc, navId, navigate, replace }
+  return { loc, navId, navigate, replace, current }
 }
 
 export default function App() {
-  const { loc, navId, navigate, replace } = useAppLocation()
+  const { loc, navId, navigate, replace, current } = useAppLocation()
   const { tab, drill } = loc
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
   const [done, setDone] = useStoredState<DoneMap>('done', () => ({}))
@@ -146,7 +190,15 @@ export default function App() {
       return next
     })
   }
-  const openDrill = (req: DrillRequest | null) => navigate({ tab: 'drill', drill: req && withSession(req) })
+  // 演習は始めた画面を覚えておき、「中断」・解き終わりでそこへ戻る
+  const openDrill = (req: DrillRequest | null) =>
+    navigate(req ? { tab: 'drill', drill: withSession(req), from: originOf(current.current) } : { tab: 'drill', drill: null })
+  const exitDrill = () => {
+    const from = current.current.from
+    if (!from) return navigate({ tab: 'drill', drill: null })
+    const route = parseHash(from.hash)
+    navigate({ ...route, drill: route.tab === 'drill' ? from.drill : null })
+  }
   const openLesson = (topicId: string | null, section?: string) =>
     navigate({ tab: 'lesson', lessonId: topicId ?? undefined, section, drill: null })
   const openTab = (t: Tab) => navigate({ tab: t, drill: null })
@@ -210,7 +262,15 @@ export default function App() {
             todayDate={todayDate}
           />
         )}
-        {tab === 'drill' && <DrillView request={drill} onRequest={openDrill} onLesson={openLesson} />}
+        {tab === 'drill' && (
+          <DrillView
+            request={drill}
+            onRequest={openDrill}
+            onExit={exitDrill}
+            exitLabel={originLabel(loc.from)}
+            onLesson={openLesson}
+          />
+        )}
         {tab === 'analytics' && (
           <AnalyticsView plan={plan} done={done} todayDate={todayDate} onDrill={openDrill} onLesson={openLesson} />
         )}
