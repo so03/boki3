@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { JournalQuestion } from '../../data/journalQuestions'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from './JournalInput'
 import { emptyDraft, isDraftCorrect } from './journalDraft'
+import { CopyButton } from '../copy/CopyButton'
+import { journalCopyText } from '../../lib/copyText'
 
 interface Props {
   question: JournalQuestion
@@ -44,6 +46,7 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
           <strong>{result ? '正解！' : '不正解'}</strong>
           <JournalAnswerTable question={question} />
           <p>{question.explanation}</p>
+          <CopyButton getText={() => journalCopyText(question, { draft, correct: result === true })} />
           <button className="primary" onClick={onNext} autoFocus>
             {isLast ? '結果を見る' : '次の問題へ'}
           </button>
