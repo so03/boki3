@@ -2,6 +2,68 @@
   font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   line-height: 1.6;
   color-scheme: light dark;
+  --accent: #2f6fdb;
+  --ok: #1f8a4c;
+  --ng: #c0392b;
+  --border: color-mix(in srgb, currentColor 18%, transparent);
+  --subtle: color-mix(in srgb, currentColor 6%, transparent);
 }
 body { margin: 0; }
-.container { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
+.container { max-width: 760px; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.3rem; margin: 0.5rem 0; }
+h2 { font-size: 1.15rem; }
+header nav { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+header nav button { border: none; background: none; padding: 0.5rem 0.9rem; font: inherit; cursor: pointer; border-bottom: 3px solid transparent; color: inherit; }
+header nav button.active { border-bottom-color: var(--accent); font-weight: bold; }
+button { font: inherit; padding: 0.4rem 0.9rem; border-radius: 6px; border: 1px solid var(--border); background: var(--subtle); color: inherit; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.danger { color: var(--ng); border-color: var(--ng); background: none; }
+button.link { border: none; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+.small-btn { font-size: 0.85rem; padding: 0.15rem 0.6rem; margin-left: 1.7rem; }
+.muted { opacity: 0.7; }
+.small { font-size: 0.85rem; }
+.big { font-size: 1.6rem; font-weight: bold; }
+.error { color: var(--ng); }
+.countdown { font-size: 1.1rem; margin-bottom: 0.5rem; }
+.countdown strong { font-size: 1.4rem; color: var(--accent); }
+.progress { height: 10px; background: var(--subtle); border-radius: 5px; overflow: hidden; }
+.progress-bar { height: 100%; background: var(--ok); transition: width 0.3s; }
+.task-list { list-style: none; padding: 0; margin: 0.5rem 0; }
+.task { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.task label { display: flex; gap: 0.5rem; align-items: baseline; cursor: pointer; }
+.task label input { transform: scale(1.2); }
+.task-title { flex: 1; }
+.task.done .task-title { text-decoration: line-through; opacity: 0.6; }
+.task-detail { margin: 0.2rem 0 0.3rem 1.7rem; }
+.notice { margin-top: 1.5rem; padding: 0.75rem; border: 1px solid #d9a400; border-radius: 8px; }
+.plan { list-style: none; padding: 0; }
+.plan-day { padding: 0.25rem 0.5rem; }
+.today-box { background: var(--subtle); outline: 2px solid var(--accent); border-radius: 6px; padding: 0.25rem 0.5rem; }
+.plan-date { font-weight: bold; }
+.phase { margin: 1.2rem 0 0.3rem; border-left: 4px solid var(--accent); padding-left: 0.5rem; }
+.badge { background: var(--accent); color: #fff; border-radius: 4px; padding: 0 0.4rem; font-size: 0.8rem; margin-left: 0.5rem; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.topic-list { list-style: none; padding: 0; }
+.topic-list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+.topic-name { font-weight: bold; }
+.session-head { display: flex; align-items: baseline; gap: 1rem; }
+.session-head h2 { flex: 1; }
+.question-text { font-size: 1.05rem; padding: 0.75rem; background: var(--subtle); border-radius: 6px; }
+.table-wrap { overflow-x: auto; }
+.journal-table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; table-layout: fixed; }
+.journal-table col.acc { width: 32%; }
+.journal-table col.amt { width: 18%; }
+.journal-table th, .journal-table td { border: 1px solid var(--border); padding: 0.25rem; }
+.journal-table th { background: var(--subtle); }
+.journal-table select { width: 100%; font: inherit; font-size: 0.9rem; }
+.journal-table input.amount { width: 100%; box-sizing: border-box; font: inherit; text-align: right; }
+.journal-table .num { text-align: right; }
+.result { margin-top: 0.75rem; padding: 0.75rem; border-radius: 8px; border: 2px solid; }
+.result.ok { border-color: var(--ok); }
+.result.ok strong { color: var(--ok); }
+.result.ng { border-color: var(--ng); }
+.result.ng strong { color: var(--ng); }
+.settings { display: grid; gap: 0.75rem; max-width: 360px; }
+.settings label { display: grid; gap: 0.2rem; }
+.settings input { font: inherit; padding: 0.3rem; }

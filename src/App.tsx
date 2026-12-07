@@ -1,22 +1,111 @@
-const plannedFeatures = [
-  '学習計画（試験日から逆算したスケジュール）',
-  '論点別の問題演習（仕訳・勘定記入・試算表・精算表など）',
-  '間違えた問題の復習（間隔反復）',
-  '模擬試験（本試験形式・時間計測）',
-  '学習記録と弱点分析',
+import { useEffect, useMemo, useState } from 'react'
+import { addDays, today } from './lib/date'
+import { clearStored, useStoredState } from './lib/storage'
+import { DrillView, type DrillRequest } from './features/drill/DrillView'
+import { generatePlan, type PlanSettings } from './features/plan/generatePlan'
+import { PlanView } from './features/plan/PlanView'
+import { TodayView } from './features/plan/TodayView'
+import { SettingsView } from './features/settings/SettingsView'
+
+type Tab = 'today' | 'plan' | 'drill' | 'settings'
+
+const tabs: { id: Tab; label: string }[] = [
+  { id: 'today', label: '今日' },
+  { id: 'plan', label: '学習計画' },
+  { id: 'drill', label: '演習' },
+  { id: 'settings', label: '設定' },
 ]
 
+/** 初回起動時の既定: 今日から30日後のネット試験、1日2時間 */
+function defaultSettings(): PlanSettings {
+  const start = today()
+  return { startDate: start, examDate: addDays(start, 30), minutesPerDay: 120 }
+}
+
+/** 日付が変わったら更新される「今日」（開きっぱなしのタブ対策） */
+function useToday() {
+  const [value, setValue] = useState(today)
+  useEffect(() => {
+    const refresh = () => setValue(today())
+    const timer = window.setInterval(refresh, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+  return value
+}
+
 export default function App() {
+  const [tab, setTab] = useState<Tab>('today')
+  const [drill, setDrill] = useState<DrillRequest | null>(null)
+  const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
+  const [done, setDone] = useStoredState<Record<string, boolean>>('done', () => ({}))
+  const todayDate = useToday()
+  const plan = useMemo(() => generatePlan(settings), [settings])
+
+  const toggle = (id: string) =>
+    setDone((d) => {
+      const next = { ...d }
+      if (next[id]) delete next[id]
+      else next[id] = true
+      return next
+    })
+  const openDrill = (req: DrillRequest | null) => {
+    setDrill(req)
+    setTab('drill')
+  }
+
   return (
-    <main className="container">
-      <h1>簿記3級 学習アプリ</h1>
-      <p>日商簿記3級の合格に向けた学習を統括・補助するアプリです。（準備中）</p>
-      <h2>予定している機能</h2>
-      <ul>
-        {plannedFeatures.map((f) => (
-          <li key={f}>{f}</li>
-        ))}
-      </ul>
-    </main>
+    <div className="container">
+      <header>
+        <h1>簿記3級 1ヶ月合格プラン</h1>
+        <nav>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              className={tab === t.id ? 'active' : ''}
+              onClick={() => {
+                setTab(t.id)
+                if (t.id === 'drill') setDrill(null)
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main>
+        {tab === 'today' && (
+          <TodayView
+            plan={plan}
+            todayDate={todayDate}
+            examDate={settings.examDate}
+            done={done}
+            onToggle={toggle}
+            onDrill={openDrill}
+            onOpenPlan={() => setTab('plan')}
+          />
+        )}
+        {tab === 'plan' && (
+          <PlanView plan={plan} todayDate={todayDate} done={done} onToggle={toggle} onDrill={openDrill} />
+        )}
+        {tab === 'drill' && <DrillView request={drill} onRequest={setDrill} />}
+        {tab === 'settings' && (
+          <SettingsView
+            settings={settings}
+            onSave={(s) => {
+              if (s.startDate !== settings.startDate || s.examDate !== settings.examDate) setDone({})
+              setSettings(s)
+            }}
+            onReset={() => {
+              clearStored()
+              window.location.reload()
+            }}
+          />
+        )}
+      </main>
+    </div>
   )
 }
