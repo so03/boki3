@@ -57,7 +57,17 @@ export function applyAppFont(font: AppFont): void {
   const option = appFonts.find((f) => f.id === font)
   if (option?.load && !loaded.has(font)) {
     loaded.add(font)
-    option.load().catch(() => loaded.delete(font))
+    option.load().catch(() => {
+      // オフラインなどで失敗したら、通信が戻ったときに読み込み直す
+      loaded.delete(font)
+      window.addEventListener(
+        'online',
+        () => {
+          if (document.documentElement.dataset.font === font) applyAppFont(font)
+        },
+        { once: true },
+      )
+    })
   }
   document.documentElement.dataset.font = font
 }

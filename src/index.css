@@ -10,9 +10,9 @@
 }
 body { margin: 0; }
 /* 設定で選んだ書体（src/lib/fonts/appFont.ts）。読み込み中・失敗時は後ろの端末の書体で表示する */
-:root[data-font='zen'] { font-family: 'Boki Latin', 'Zen Kaku Gothic New', system-ui, sans-serif; }
-:root[data-font='mplus'] { font-family: 'M PLUS 1p', system-ui, sans-serif; }
-:root[data-font='plex'] { font-family: 'IBM Plex Sans JP', system-ui, sans-serif; }
+:root[data-font='zen'] { font-family: 'Boki Latin', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
+:root[data-font='mplus'] { font-family: 'M PLUS 1p', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
+:root[data-font='plex'] { font-family: 'IBM Plex Sans JP', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
 :root:not([data-font='system']) :is(input, select, textarea) { font-family: inherit; }
 .container { max-width: 760px; margin: 0 auto; padding: 1rem; }
 h1 { font-size: 1.3rem; margin: 0.5rem 0; }
