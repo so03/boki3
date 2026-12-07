@@ -1,13 +1,14 @@
 import { diffDays, formatShort, type ISODate } from '../../lib/date'
 import type { DrillRequest } from '../drill/DrillView'
-import { phaseLabels, summarizeProgress, type PlanDay } from './generatePlan'
+import { catchUp } from '../analytics/analytics'
+import { phaseLabels, summarizeProgress, type DoneMap, type PlanDay } from './generatePlan'
 import { TaskItem } from './TaskItem'
 
 interface Props {
   plan: PlanDay[]
   todayDate: ISODate
   examDate: ISODate
-  done: Record<string, boolean>
+  done: DoneMap
   onToggle: (taskId: string) => void
   onDrill: (req: DrillRequest) => void
   onOpenPlan: () => void
@@ -17,6 +18,7 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
   const daysLeft = diffDays(todayDate, examDate)
   const progress = summarizeProgress(plan, done, todayDate)
   const day = plan.find((d) => d.date === todayDate)
+  const behind = catchUp(plan, done, todayDate, examDate)
   const overdue = plan.filter((d) => diffDays(d.date, todayDate) > 0 && d.tasks.some((t) => !done[t.id]))
 
   return (
@@ -59,6 +61,12 @@ export function TodayView({ plan, todayDate, examDate, done, onToggle, onDrill, 
         <div className="notice">
           <strong>未完了のタスクが {progress.overdueTasks} 件あります。</strong>
           {overdue.length > 3 && <span className="muted small">（直近3日分を表示）</span>}
+          {behind.extraPerDay > 0 && (
+            <p className="small">
+              遅れは合計 {behind.overdueMinutes}分です。残り{behind.remainingDays}日で取り戻すには、1日あたり約
+              {behind.extraPerDay}分の上乗せが目安です。
+            </p>
+          )}
           <ul className="task-list">
             {overdue.slice(-3).flatMap((d) =>
               d.tasks

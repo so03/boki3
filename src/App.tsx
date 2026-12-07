@@ -2,18 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { addDays, today } from './lib/date'
 import { clearStored, useStoredState } from './lib/storage'
 import { DrillView, type DrillRequest } from './features/drill/DrillView'
-import { generatePlan, type PlanSettings } from './features/plan/generatePlan'
+import { generatePlan, type DoneMap, type PlanSettings } from './features/plan/generatePlan'
 import { PlanView } from './features/plan/PlanView'
 import { TodayView } from './features/plan/TodayView'
 import { SettingsView } from './features/settings/SettingsView'
+import { AnalyticsView } from './features/analytics/AnalyticsView'
 import { confirmLeaveExam } from './features/mock/guard'
 
-type Tab = 'today' | 'plan' | 'drill' | 'settings'
+type Tab = 'today' | 'plan' | 'drill' | 'analytics' | 'settings'
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'today', label: '今日' },
   { id: 'plan', label: '学習計画' },
   { id: 'drill', label: '演習' },
+  { id: 'analytics', label: '分析' },
   { id: 'settings', label: '設定' },
 ]
 
@@ -42,7 +44,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('today')
   const [drill, setDrill] = useState<DrillRequest | null>(null)
   const [settings, setSettings] = useStoredState<PlanSettings>('settings', defaultSettings)
-  const [done, setDone] = useStoredState<Record<string, boolean>>('done', () => ({}))
+  const [done, setDone] = useStoredState<DoneMap>('done', () => ({}))
   const todayDate = useToday()
   const plan = useMemo(() => generatePlan(settings), [settings])
 
@@ -50,7 +52,7 @@ export default function App() {
     setDone((d) => {
       const next = { ...d }
       if (next[id]) delete next[id]
-      else next[id] = true
+      else next[id] = todayDate
       return next
     })
   const openDrill = (req: DrillRequest | null) => {
@@ -94,6 +96,7 @@ export default function App() {
           <PlanView plan={plan} todayDate={todayDate} done={done} onToggle={toggle} onDrill={openDrill} />
         )}
         {tab === 'drill' && <DrillView request={drill} onRequest={setDrill} />}
+        {tab === 'analytics' && <AnalyticsView plan={plan} done={done} todayDate={todayDate} onDrill={openDrill} />}
         {tab === 'settings' && (
           <SettingsView
             settings={settings}
