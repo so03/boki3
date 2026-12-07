@@ -27,6 +27,25 @@ export function clearStored(): void {
   listeners.forEach((set) => set.forEach((l) => l()))
 }
 
+/** 各キーを最後にこの端末で変更した日時（ISO）。同期のときの「新しい方を採用」に使う。 */
+const UPDATED_KEY = '_updatedAt'
+
+export function loadUpdatedAt(): Record<string, string> {
+  return loadStored<Record<string, string>>(UPDATED_KEY, {})
+}
+
+function touch(key: string, at: string): void {
+  saveStored(UPDATED_KEY, { ...loadUpdatedAt(), [key]: at })
+}
+
+/** 学習データが変更されたときに呼ばれる（同期の自動実行に使う） */
+const changeListeners = new Set<(key: string) => void>()
+
+export function onStoredChange(l: (key: string) => void): () => void {
+  changeListeners.add(l)
+  return () => changeListeners.delete(l)
+}
+
 // 同じキーを複数のコンポーネントで使っても同じ値を共有するためのメモリ上のキャッシュ
 const cache = new Map<string, unknown>()
 const listeners = new Map<string, Set<() => void>>()
@@ -44,6 +63,21 @@ function read<T>(key: string, initial: () => T): T {
 function write<T>(key: string, value: T): void {
   cache.set(key, value)
   saveStored(key, value)
+  touch(key, new Date().toISOString())
+  listeners.get(key)?.forEach((l) => l())
+  changeListeners.forEach((l) => l(key))
+}
+
+/** 保存値を読む（未保存なら undefined）。画面で使用中ならその値を返す。 */
+export function peekStored(key: string): unknown {
+  return cache.has(key) ? cache.get(key) : loadStored<unknown>(key, undefined)
+}
+
+/** 同期で受け取った値を反映する。変更日時は同期元のものを引き継ぎ、変更通知（自動同期）は出さない。 */
+export function applySynced(key: string, value: unknown, updatedAt: string | undefined): void {
+  cache.set(key, value)
+  saveStored(key, value)
+  if (updatedAt) touch(key, updatedAt)
   listeners.get(key)?.forEach((l) => l())
 }
 
