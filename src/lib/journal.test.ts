@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAmountInput, isCorrectEntry, parseAmount, toLines } from './journal'
+import { formatAmountInput, insertAtSelection, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
 
 const expected = {
   debit: [
@@ -31,6 +31,37 @@ describe('formatAmountInput', () => {
     expect(formatAmountInput('△8000')).toBe('△8,000')
     expect(formatAmountInput('12345678901234567890')).toBe('12,345,678,901,234,567,890')
     expect(formatAmountInput('007')).toBe('7')
+  })
+})
+
+describe('insertAtSelection', () => {
+  it('カーソル位置・選択範囲に差し込む', () => {
+    expect(insertAtSelection('5', '000', 1, 1)).toEqual({ value: '5000', caret: 4 })
+    expect(insertAtSelection('12', '00', 1, 1)).toEqual({ value: '1002', caret: 3 })
+    expect(insertAtSelection('1234', '000', 1, 3)).toEqual({ value: '10004', caret: 4 })
+  })
+  it('位置が分からなければ末尾に足す', () => {
+    expect(insertAtSelection('8', '000', null, null)).toEqual({ value: '8000', caret: 4 })
+    expect(insertAtSelection('8', '000', 9, 9)).toEqual({ value: '8000', caret: 4 })
+  })
+})
+
+describe('readAmountJa', () => {
+  it('億・万の読みにする', () => {
+    expect(readAmountJa('50000')).toBe('5万円')
+    expect(readAmountJa('1,250,000')).toBe('125万円')
+    expect(readAmountJa('12500')).toBe('1万2,500円')
+    expect(readAmountJa('800')).toBe('800円')
+    expect(readAmountJa('0')).toBe('0円')
+    expect(readAmountJa('300000000')).toBe('3億円')
+    expect(readAmountJa('100005000')).toBe('1億5,000円')
+    expect(readAmountJa('△8000')).toBe('△8,000円')
+    expect(readAmountJa('△000')).toBe('0円')
+  })
+  it('読めない入力は null', () => {
+    expect(readAmountJa('')).toBeNull()
+    expect(readAmountJa('12a')).toBeNull()
+    expect(readAmountJa('△')).toBeNull()
   })
 })
 

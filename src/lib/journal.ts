@@ -73,3 +73,40 @@ export function isCorrectEntry(answer: JournalEntry, expected: JournalEntry): bo
 export function sideTotal(lines: JournalLine[]): number {
   return lines.reduce((s, l) => s + (Number.isNaN(l.amount) ? 0 : l.amount), 0)
 }
+
+/**
+ * 入力欄の選択範囲（カーソル位置）に文字列を差し込む。「000」ボタンなどで使う。
+ * 戻り値の caret は差し込んだ直後のカーソル位置。
+ */
+export function insertAtSelection(
+  value: string,
+  insert: string,
+  start: number | null,
+  end: number | null,
+): { value: string; caret: number } {
+  const s = Math.min(start ?? value.length, value.length)
+  const e = Math.max(s, Math.min(end ?? s, value.length))
+  return { value: value.slice(0, s) + insert + value.slice(e), caret: s + insert.length }
+}
+
+/**
+ * 金額を「億・万」の読みで表す（例: 1250000 → '125万円'、12500 → '1万2,500円'）。
+ * 入力中に0の数を確かめるために使う。金額として読めない入力は null。
+ */
+export function readAmountJa(raw: string): string | null {
+  const m = raw.trim().match(/^([△▲\-−－]?)(.*)$/)!
+  if (Number.isNaN(parseAmount(m[2]))) return null
+  const digits = formatAmountInput(m[2]).replace(/,/g, '')
+  const sign = m[1] ? '△' : ''
+  // 桁数が多くても数字が変わらないよう、数字列のまま4桁ずつ区切る
+  const units = ['', '万', '億', '兆', '京']
+  const groups: string[] = []
+  for (let i = digits.length; i > 0; i -= 4) groups.unshift(digits.slice(Math.max(0, i - 4), i))
+  if (groups.length > units.length) return null
+  const parts = groups
+    .map((g, i) => ({ n: Number(g), unit: units[groups.length - 1 - i] }))
+    .filter((p) => p.n > 0)
+    .map((p) => p.n.toLocaleString('ja-JP') + p.unit)
+  // △0 のような符号つきの0は、ただの0と読む
+  return parts.length ? sign + parts.join('') + '円' : '0円'
+}
