@@ -6,6 +6,7 @@ import { useStoredState } from '../../lib/storage'
 import type { Worksheet } from '../../lib/worksheet'
 import { recordWorksheet, type WorksheetRecords } from '../worksheet/records'
 import { WorksheetForm } from '../worksheet/WorksheetForm'
+import { MockView } from '../mock/MockView'
 import { JournalForm } from './JournalForm'
 import { pickWeighted, recordAnswer, topicStats, wrongQuestions, type Records } from './records'
 
@@ -14,6 +15,7 @@ export type DrillRequest =
   | { mode: 'wrong' }
   | { mode: 'random'; count: number }
   | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
+  | { mode: 'mock' }
 
 function shuffle<T>(items: T[]): T[] {
   const a = [...items]
@@ -34,6 +36,7 @@ function pickQuestions(req: DrillRequest, records: Records): JournalQuestion[] {
     case 'random':
       return pickWeighted(journalQuestions, records, req.count)
     case 'worksheet':
+    case 'mock':
       return []
   }
 }
@@ -48,6 +51,8 @@ function sessionTitle(req: DrillRequest): string {
       return `仕訳${req.count}問（弱点優先）`
     case 'worksheet':
       return `${req.part}形式`
+    case 'mock':
+      return '模擬試験'
   }
 }
 
@@ -59,6 +64,8 @@ interface Props {
 export function DrillView({ request, onRequest }: Props) {
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
+
+  if (request?.mode === 'mock') return <MockView onExit={() => onRequest(null)} />
 
   if (request?.mode === 'worksheet') {
     const ws = request.id ? worksheets.find((w) => w.id === request.id) : undefined
@@ -115,7 +122,10 @@ export function DrillView({ request, onRequest }: Props) {
     <section>
       <h2>演習</h2>
       <div className="actions">
-        <button className="primary" onClick={() => onRequest({ mode: 'random', count: 15 })}>
+        <button className="primary" onClick={() => onRequest({ mode: 'mock' })}>
+          模擬試験（60分）
+        </button>
+        <button onClick={() => onRequest({ mode: 'random', count: 15 })}>
           第1問形式：15問（弱点優先）
         </button>
         <button disabled={wrongCount === 0} onClick={() => onRequest({ mode: 'wrong' })}>

@@ -4,6 +4,7 @@ import type { PlanTask } from './generatePlan'
 
 /** タスクから開ける演習。なければ null。 */
 export function drillFor(task: PlanTask): DrillRequest | null {
+  if (task.kind === 'mock') return { mode: 'mock' }
   if (task.kind === 'review' || task.kind === 'final') {
     return task.title.includes('間違えた') ? { mode: 'wrong' } : null
   }

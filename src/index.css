@@ -80,3 +80,15 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .blank.ok input, .blank.ok select { outline: 2px solid var(--ok); }
 .blank.ng input, .blank.ng select { outline: 2px solid var(--ng); }
 .correction { color: var(--ng); font-size: 0.85rem; font-weight: bold; white-space: nowrap; }
+.mock-bar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; background: Canvas; border-bottom: 1px solid var(--border); }
+.clock { font-size: 1.3rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+.clock.warn { color: var(--ng); }
+.mock-nav { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; margin: 0.5rem 0; }
+.mock-nav button { padding: 0.15rem 0.5rem; min-width: 2rem; }
+.mock-nav button.answered { border-color: var(--ok); }
+.mock-nav button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pass { color: var(--ok); }
+.fail { color: var(--ng); }
+details.review { border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; margin: 0.4rem 0; }
+details.review.ng summary { color: var(--ng); }
+details.review summary { cursor: pointer; }
