@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { isValidDate } from '../../lib/date'
 import type { PlanSettings } from '../plan/generatePlan'
+import { FontSection } from './FontSection'
 import { SyncSection } from './SyncSection'
 
 function sameSettings(a: PlanSettings, b: PlanSettings): boolean {
@@ -88,6 +89,8 @@ export function SettingsView({ settings, onSave, onReset }: Props) {
         </button>
         {saved && <span className="muted small"> 保存しました</span>}
       </form>
+
+      <FontSection />
 
       <SyncSection />
 
