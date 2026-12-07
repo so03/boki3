@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isCorrectEntry, parseAmount, toLines } from './journal'
+import { formatAmountInput, isCorrectEntry, parseAmount, toLines } from './journal'
 
 const expected = {
   debit: [
@@ -18,6 +18,19 @@ describe('parseAmount', () => {
     expect(parseAmount('')).toBeNaN()
     expect(parseAmount('12a')).toBeNaN()
     expect(parseAmount('-5')).toBeNaN()
+  })
+})
+
+describe('formatAmountInput', () => {
+  it('桁区切りに整形し、読めない入力はそのまま', () => {
+    expect(formatAmountInput('50000')).toBe('50,000')
+    expect(formatAmountInput('５００００円')).toBe('50,000')
+    expect(formatAmountInput('1,2345')).toBe('12,345')
+    expect(formatAmountInput('')).toBe('')
+    expect(formatAmountInput('12a')).toBe('12a')
+    expect(formatAmountInput('△8000')).toBe('△8,000')
+    expect(formatAmountInput('12345678901234567890')).toBe('12,345,678,901,234,567,890')
+    expect(formatAmountInput('007')).toBe('7')
   })
 })
 
