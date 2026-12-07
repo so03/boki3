@@ -6,6 +6,7 @@ import {
   mergeRecords,
   mergeSnapshots,
   mergeWorksheetRecords,
+  nextChangedAt,
   stableStringify,
   type Snapshot,
 } from './merge'
@@ -170,8 +171,23 @@ describe('mergeDone', () => {
     expect(mergeDone(a, { t1: '2026-12-07T04:00:00Z' }, {}, bAt)).toEqual(a)
   })
 
+  it('古い版のアプリが日時を残さずに外したチェックは、チェック状況全体を後から変更した方を採用する', () => {
+    const at = { t1: '2026-12-07T01:00:00Z' }
+    // 新しい版で付けたあと、古い版で外した（doneChangedAt は同期で受け取ったまま変わらない）
+    expect(mergeDone({ t1: '2026-12-07' }, at, {}, at, false)).toEqual({})
+    expect(mergeDone({}, at, { t1: '2026-12-07' }, at, true)).toEqual({})
+  })
+
   it('付け外しの日時がない（以前の版の）チェックは、どちらかで付いていれば残す', () => {
     expect(mergeDone({ t1: true }, {}, { t2: '2026-12-07' }, {})).toEqual({ t1: true, t2: '2026-12-07' })
+  })
+})
+
+describe('nextChangedAt', () => {
+  it('この端末の時計が遅れていても、知っている最新の操作より後の日時にする', () => {
+    const now = new Date('2026-12-07T09:55:00Z')
+    expect(nextChangedAt({ t1: '2026-12-07T10:00:00.000Z' }, now)).toBe('2026-12-07T10:00:00.001Z')
+    expect(nextChangedAt({ t1: '2026-12-07T09:00:00.000Z' }, now)).toBe('2026-12-07T09:55:00.000Z')
   })
 })
 

@@ -108,8 +108,11 @@ const DEVICE_KEY = 'deviceId'
  * この端末の識別子（同期しない）。演習の解答回数を端末ごとに数え、同期のときに両端末の回数を足し合わせるのに使う。
  * データを削除すると作り直される。
  */
+let memoDeviceId: string | null = null
+
 export function deviceId(): string {
-  let id = loadStored<string | null>(DEVICE_KEY, null)
+  // 保存できない環境でも、開いている間は同じIDを使う（解答のたびに別の端末として数えない）
+  let id = loadStored<string | null>(DEVICE_KEY, null) ?? memoDeviceId
   if (!id) {
     id =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -117,5 +120,6 @@ export function deviceId(): string {
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
     saveStored(DEVICE_KEY, id)
   }
+  memoDeviceId = id
   return id
 }

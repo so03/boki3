@@ -111,17 +111,35 @@ export type DoneChangedAt = Record<string, string>
 /**
  * 計画のチェック状況をタスクごとに合わせる。
  * - 付け外しした日時が分かるタスクは、最後に付け外しした方を採用する（外したチェックも正しく伝わる）
+ * - 日時が同じなのに状態が違うときは、古い版のアプリが日時を残さずに付け外ししたので、
+ *   チェック状況全体を後から変更した方（aWins）を採用する
  * - どちらにも日時がない（以前の版で付けた）タスクは、どちらかで付いていれば完了とする
  */
-export function mergeDone(a: DoneMap, aAt: DoneChangedAt, b: DoneMap, bAt: DoneChangedAt): DoneMap {
+export function mergeDone(a: DoneMap, aAt: DoneChangedAt, b: DoneMap, bAt: DoneChangedAt, aWins = true): DoneMap {
   const out: DoneMap = {}
   for (const id of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(aAt), ...Object.keys(bAt)])) {
     const x = aAt[id]
     const y = bAt[id]
-    const v = x || y ? ((x ?? '') >= (y ?? '') ? a[id] : b[id]) : (a[id] ?? b[id])
+    let v: DoneMap[string] | undefined
+    if (!x && !y) v = a[id] ?? b[id]
+    else if (x === y) v = !a[id] === !b[id] ? a[id] : aWins ? a[id] : b[id]
+    else v = (x ?? '') > (y ?? '') ? a[id] : b[id]
     if (v) out[id] = v
   }
   return out
+}
+
+/**
+ * チェックを付け外しした日時。端末の時計がずれていても、この端末が知っている最新の操作より後になるようにする
+ * （同期で受け取った他端末の操作を、時計の遅れた端末での操作が上書きできるように）。
+ */
+export function nextChangedAt(changed: DoneChangedAt, now: Date = new Date()): string {
+  let latest = now.getTime()
+  for (const at of Object.values(changed)) {
+    const t = Date.parse(at)
+    if (t >= latest) latest = t + 1
+  }
+  return new Date(latest).toISOString()
 }
 
 /** タスクごとに新しい方の日時を残す */
@@ -181,7 +199,7 @@ export function mergeSnapshots(local: Snapshot, remote: Snapshot): Snapshot {
       // 試験日・開始日が違えば計画が別物（タスクIDが日付から作られる）なので、採用した設定と同じ側のチェック状況を使う
       value = settingsFromLocal ? l : r
     else if (key === 'done' && isObject(l) && isObject(r))
-      value = mergeDone(l as DoneMap, doneAt(local), r as DoneMap, doneAt(remote))
+      value = mergeDone(l as DoneMap, doneAt(local), r as DoneMap, doneAt(remote), (lAt ?? '') >= (rAt ?? ''))
     else if (key === 'doneChangedAt' && isObject(l) && isObject(r))
       value = mergeDoneChangedAt(l as DoneChangedAt, r as DoneChangedAt)
     else value = (lAt ?? '') >= (rAt ?? '') ? l : r // 同時刻・どちらも不明ならこの端末を優先

@@ -10,7 +10,7 @@ import { AnalyticsView } from './features/analytics/AnalyticsView'
 import { LessonView } from './features/lesson/LessonView'
 import { confirmLeaveExam } from './features/mock/guard'
 import { disconnect, startAutoSync } from './lib/sync/sync'
-import type { DoneChangedAt } from './lib/sync/merge'
+import { nextChangedAt, type DoneChangedAt } from './lib/sync/merge'
 
 type Tab = 'today' | 'plan' | 'lesson' | 'drill' | 'analytics' | 'settings'
 
@@ -57,7 +57,7 @@ export default function App() {
 
   const toggle = (id: string) => {
     // 付け外しした日時をタスクごとに残し、同期のときに別の端末で付けたチェックを消さないようにする
-    setDoneChangedAt((c) => ({ ...c, [id]: new Date().toISOString() }))
+    setDoneChangedAt((c) => ({ ...c, [id]: nextChangedAt(c) }))
     setDone((d) => {
       const next = { ...d }
       if (next[id]) delete next[id]

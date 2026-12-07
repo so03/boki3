@@ -45,6 +45,8 @@ export function mergeCounts(a: DeviceCounts, b: DeviceCounts): DeviceCounts {
  * 2つの記録の端末ごとの回数を合わせる。
  * 片方だけが以前の版の記録（端末ごとの回数なし）のときは、古い版のアプリがもう片方の記録に回数を足したものかもしれない。
  * その場合に二重に数えないよう、以前の版の合計から他の端末の分を引いた残りを「以前の版の枠」の回数とする。
+ * 古い版のアプリを開いたままの端末と新しい版の端末で、同期前に同じ問題を解いたときだけは、少ない方の回数が数えられない
+ * （どちらに含まれる回数か区別できないため、多めに数えるより少なめを選ぶ）。新しい版に揃えば起きない。
  */
 export function mergeRecordCounts(
   x: { attempts: number; correct?: number; byDevice?: DeviceCounts },
