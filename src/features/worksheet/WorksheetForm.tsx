@@ -156,7 +156,7 @@ interface Props {
 
 /** 第2問・第3問形式（表の穴埋め・選択・チェック）の解答フォーム */
 export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る', keepDraft = false }: Props) {
-  const [answers, setAnswers] = useState<WorksheetAnswers>(() => (keepDraft && loadWorksheetDraft(worksheet.id)) || {})
+  const [answers, setAnswers] = useState<WorksheetAnswers>(() => (keepDraft && loadWorksheetDraft(worksheet)) || {})
   const [result, setResult] = useState<WorksheetResult | null>(null)
   return (
     <div>
@@ -164,11 +164,13 @@ export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る
         worksheet={worksheet}
         answers={answers}
         result={result}
-        onChange={(id, v) => {
-          const next = { ...answers, [id]: v }
-          setAnswers(next)
-          if (keepDraft) saveWorksheetDraft(worksheet.id, next)
-        }}
+        onChange={(id, v) =>
+          setAnswers((a) => {
+            const next = { ...a, [id]: v }
+            if (keepDraft) saveWorksheetDraft(worksheet.id, next)
+            return next
+          })
+        }
       />
       {!result ? (
         <button

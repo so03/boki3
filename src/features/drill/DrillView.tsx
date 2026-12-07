@@ -11,7 +11,8 @@ import { JournalForm } from './JournalForm'
 import type { JournalDraft } from './JournalInput'
 import { isDraftTouched } from './journalDraft'
 import {
-  clearCurrentDrill,
+  discardPausedDrill,
+  finishCurrentDrill,
   loadPausedDrill,
   loadWorksheetDraft,
   restoreSession,
@@ -173,7 +174,7 @@ function DrillMenu({
               className="link"
               onClick={() => {
                 if (!window.confirm('中断中の演習をやめますか？（解いた問題の正誤は記録済みです）')) return
-                clearCurrentDrill()
+                discardPausedDrill()
                 setPaused(null)
               }}
             >
@@ -252,7 +253,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
     saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
     // 最後まで解いたら「続きから」に出さない。途中なら、中断・画面移動のあとに演習メニューから再開できるようにする
     // （1問目を開いただけなら、前に中断した演習を残しておく）
-    if (index >= fixed.length) clearCurrentDrill(session)
+    if (index >= fixed.length) finishCurrentDrill(session)
     else if (results.length > 0 || (draft && isDraftTouched(draft))) setCurrentDrill(request)
   }, [request, session, fixed, results, index, draft])
 
@@ -333,6 +334,7 @@ function WorksheetList({
     <ul className="topic-list">
       {list.map((w) => {
         const r = records[w.id]
+        const inProgress = !!loadWorksheetDraft(w)
         return (
           <li key={w.id}>
             <div>
@@ -341,10 +343,10 @@ function WorksheetList({
               </div>
               <div className="muted small">
                 {w.maxScore}点満点 ／ {r ? `最高 ${r.bestScore}点（${r.attempts}回）` : '未着手'}
-                {loadWorksheetDraft(w.id) && <span className="tag">入力途中</span>}
+                {inProgress && <span className="tag">入力途中</span>}
               </div>
             </div>
-            <button onClick={() => onOpen(w.id)}>{loadWorksheetDraft(w.id) ? '続きから' : '解く'}</button>
+            <button onClick={() => onOpen(w.id)}>{inProgress ? '続きから' : '解く'}</button>
           </li>
         )
       })}

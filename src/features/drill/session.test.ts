@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { journalQuestions } from '../../data/journalQuestions'
+import { worksheets } from '../../data/worksheets'
+import { collectBlanks } from '../../lib/worksheet'
 import { emptyDraft } from './journalDraft'
 import {
-  clearCurrentDrill,
+  discardPausedDrill,
+  finishCurrentDrill,
   clearSessions,
   clearWorksheetDraft,
   loadMockResult,
@@ -18,7 +21,7 @@ import {
 } from './session'
 
 describe('演習の進み具合の保存', () => {
-  beforeEach(() => {
+  const makeStorage = () => {
     const store = new Map<string, string>()
     // Object.keys で保存したキーを列挙できるよう、プロパティとしても持たせる
     const storage = {
@@ -32,8 +35,11 @@ describe('演習の進み具合の保存', () => {
         delete (storage as Record<string, unknown>)[k]
       },
     }
-    globalThis.localStorage = storage as unknown as Storage
-    globalThis.sessionStorage = { ...storage } as unknown as Storage
+    return storage as unknown as Storage
+  }
+  beforeEach(() => {
+    globalThis.localStorage = makeStorage()
+    globalThis.sessionStorage = makeStorage()
   })
 
   it('仕訳演習を始めるたびに別のIDを付け、付いていれば変えない', () => {
@@ -103,20 +109,31 @@ describe('演習の進み具合の保存', () => {
     // 解説を表示したまま中断したときも、次に解く問題の番号を出す
     saveSession(session, { questionIds: [q1.id, q2.id], results: [true], index: 0 })
     expect(loadPausedDrill()).toMatchObject({ position: 2 })
-    // 別の演習の終わりでは消さない
-    clearCurrentDrill('other')
-    expect(loadPausedDrill()).not.toBeNull()
-    saveSession(session, { questionIds: [q1.id, q2.id], results: [true, false], index: 2 })
+    // 最後の問題の解説を表示したまま中断したら、もう解く問題はない
+    saveSession(session, { questionIds: [q1.id, q2.id], results: [true, false], index: 1 })
     expect(loadPausedDrill()).toBeNull()
-    clearCurrentDrill(session)
+    // 別の演習が終わっても外さない
+    saveSession(session, { questionIds: [q1.id, q2.id], results: [true], index: 1 })
+    finishCurrentDrill('other')
+    expect(loadPausedDrill()).not.toBeNull()
+    // 最後まで解いたら外すが、結果画面を開き直せるよう進み具合は残す
+    finishCurrentDrill(session)
+    expect(loadPausedDrill()).toBeNull()
+    expect(restoreSession(session)).not.toBeNull()
+    // 「やめる」は進み具合も消す
+    setCurrentDrill(req)
+    discardPausedDrill()
+    expect(loadPausedDrill()).toBeNull()
     expect(restoreSession(session)).toBeNull()
   })
 
-  it('1問目を開いただけ・模試・第2問形式は「続きから」に出さない', () => {
+  it('1問目を開いただけ・入力を消した・模試・第2問形式は「続きから」に出さない', () => {
     const [q1] = journalQuestions
     const req: DrillRequest = { mode: 'topic', topicId: q1.topicId, session: 'p2' }
     saveSession('p2', { questionIds: [q1.id], results: [], index: 0 })
     setCurrentDrill(req)
+    expect(loadPausedDrill()).toBeNull()
+    saveSession('p2', { questionIds: [q1.id], results: [], index: 0, draft: emptyDraft() })
     expect(loadPausedDrill()).toBeNull()
     setCurrentDrill(withSession({ mode: 'mock' }))
     setCurrentDrill({ mode: 'worksheet', part: '第2問' })
@@ -126,17 +143,41 @@ describe('演習の進み具合の保存', () => {
     expect(loadPausedDrill()).toMatchObject({ request: req, position: 1, total: 1 })
   })
 
+  it('中断中の演習は、ほかの演習をいくつ開いても押し出さない', () => {
+    const [q1, q2] = journalQuestions
+    saveSession('keep', { questionIds: [q1.id, q2.id], results: [true], index: 1 })
+    setCurrentDrill({ mode: 'wrong', session: 'keep' })
+    for (let i = 0; i < 12; i++) saveSession(`o${i}`, { questionIds: [q1.id], results: [], index: 0 })
+    expect(loadPausedDrill()).toMatchObject({ position: 2 })
+    expect(restoreSession('o1')).toBeNull()
+    expect(restoreSession('o2')).toBeNull()
+    expect(restoreSession('o3')).not.toBeNull()
+  })
+
+  it('以前の版で sessionStorage に保存した途中の演習を引き継ぐ', () => {
+    const [q1] = journalQuestions
+    sessionStorage.setItem('boki3:drillSession:old', JSON.stringify({ questionIds: [q1.id], results: [], index: 0 }))
+    expect(restoreSession('old')).toEqual({ questions: [q1], results: [], index: 0, draft: undefined })
+    expect(localStorage.getItem('boki3:drillSession:old')).not.toBeNull()
+    expect(sessionStorage.getItem('boki3:drillSession:old')).toBeNull()
+  })
+
   it('第2問・第3問形式の採点前の入力を保存し、空なら・採点したら消す', () => {
-    expect(loadWorksheetDraft('w1')).toBeNull()
-    saveWorksheetDraft('w1', { a: '100', b: true })
-    expect(loadWorksheetDraft('w1')).toEqual({ a: '100', b: true })
-    saveWorksheetDraft('w1', { a: ' ', b: false })
-    expect(loadWorksheetDraft('w1')).toBeNull()
-    saveWorksheetDraft('w1', { a: '100' })
-    clearWorksheetDraft('w1')
-    expect(loadWorksheetDraft('w1')).toBeNull()
-    saveWorksheetDraft('w2', { a: '1' })
+    const ws = worksheets[0]
+    const [a, b] = collectBlanks(ws).map((x) => x.id)
+    expect(loadWorksheetDraft(ws)).toBeNull()
+    saveWorksheetDraft(ws.id, { [a]: '100', [b]: true, removed: '1' })
+    // 今の問題にない解答欄は捨てる
+    expect(loadWorksheetDraft(ws)).toEqual({ [a]: '100', [b]: true })
+    saveWorksheetDraft(ws.id, { [a]: ' ', [b]: false })
+    expect(loadWorksheetDraft(ws)).toBeNull()
+    saveWorksheetDraft(ws.id, { removed: '1' })
+    expect(loadWorksheetDraft(ws)).toBeNull()
+    saveWorksheetDraft(ws.id, { [a]: '100' })
+    clearWorksheetDraft(ws.id)
+    expect(loadWorksheetDraft(ws)).toBeNull()
+    saveWorksheetDraft(ws.id, { [a]: '1' })
     clearSessions()
-    expect(loadWorksheetDraft('w2')).toBeNull()
+    expect(loadWorksheetDraft(ws)).toBeNull()
   })
 })

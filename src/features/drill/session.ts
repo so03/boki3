@@ -1,6 +1,7 @@
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
-import { isWorksheetTouched, type Worksheet, type WorksheetAnswers } from '../../lib/worksheet'
+import { collectBlanks, isWorksheetTouched, type Worksheet, type WorksheetAnswers } from '../../lib/worksheet'
 import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
+import { isDraftTouched } from './journalDraft'
 
 export type DrillRequest =
   | { mode: 'topic'; topicId: string; session?: string }
@@ -46,7 +47,15 @@ const MAX_SESSIONS = 10
 
 function readJson(key: string): unknown {
   try {
-    const raw = localStorage.getItem(key)
+    let raw = localStorage.getItem(key)
+    if (raw === null) {
+      // 以前の版は sessionStorage に保存していた。開いていたタブの途中の演習を引き継ぐ
+      raw = sessionStorage.getItem(key)
+      if (raw !== null) {
+        localStorage.setItem(key, raw)
+        sessionStorage.removeItem(key)
+      }
+    }
     return raw ? JSON.parse(raw) : null
   } catch {
     return null
@@ -71,7 +80,14 @@ function saveEntry(key: string, value: unknown, listKey = LIST_KEY) {
     const raw = readJson(listKey)
     const list = (Array.isArray(raw) ? (raw as unknown[]).filter((s): s is string => typeof s === 'string') : []).filter((s) => s !== key)
     list.push(key)
-    for (const old of list.splice(0, Math.max(0, list.length - MAX_SESSIONS))) localStorage.removeItem(SESSION_PREFIX + old)
+    // 中断中の演習は、ほかの演習をいくつ開いても押し出さない
+    const current = readJson(CURRENT_KEY)
+    const keep = isJournalRequest(current) ? current.session : null
+    const evictable = list.filter((s) => s !== keep)
+    for (const old of evictable.slice(0, Math.max(0, list.length - MAX_SESSIONS))) {
+      localStorage.removeItem(SESSION_PREFIX + old)
+      list.splice(list.indexOf(old), 1)
+    }
     localStorage.setItem(listKey, JSON.stringify(list))
   } catch {
     // 保存できなければ復元をあきらめる
@@ -156,13 +172,17 @@ export function setCurrentDrill(req: DrillRequest) {
   }
 }
 
-/** 中断中の演習を終わりにする（最後まで解いた・「やめる」を押した） */
-export function clearCurrentDrill(session?: string) {
+/** 最後まで解いたら「中断中」から外す（結果画面をリロード・「戻る」で開き直せるよう、進み具合は残す） */
+export function finishCurrentDrill(session: string | undefined) {
   const current = readJson(CURRENT_KEY)
-  if (!isJournalRequest(current)) return removeKey(CURRENT_KEY)
-  if (session && current.session !== session) return
+  if (!isJournalRequest(current) || current.session === session) removeKey(CURRENT_KEY)
+}
+
+/** 中断中の演習をやめる（「やめる」を押した）。進み具合も消す */
+export function discardPausedDrill() {
+  const current = readJson(CURRENT_KEY)
   removeKey(CURRENT_KEY)
-  removeEntry(current.session, LIST_KEY)
+  if (isJournalRequest(current)) removeEntry(current.session, LIST_KEY)
 }
 
 export interface PausedDrill {
@@ -177,10 +197,11 @@ export function loadPausedDrill(): PausedDrill | null {
   const req = readJson(CURRENT_KEY)
   if (!isJournalRequest(req)) return null
   const restored = restoreSession(req.session)
-  if (!restored || restored.index >= restored.questions.length) return null
+  // 全問解答済み（最後の問題の解説を表示中を含む）なら出さない
+  if (!restored || restored.results.length >= restored.questions.length) return null
   // 1問目を表示しただけで何も入力していなければ、中断中とはみなさない
-  if (restored.results.length === 0 && !restored.draft) return null
-  return { request: req, position: Math.min(restored.results.length + 1, restored.questions.length), total: restored.questions.length }
+  if (restored.results.length === 0 && !(restored.draft && isDraftTouched(restored.draft))) return null
+  return { request: req, position: restored.results.length + 1, total: restored.questions.length }
 }
 
 const wsKey = (id: string) => `ws:${id}`
@@ -191,11 +212,15 @@ export function saveWorksheetDraft(id: string, answers: WorksheetAnswers) {
   else removeEntry(wsKey(id), WS_LIST_KEY)
 }
 
-export function loadWorksheetDraft(id: string): WorksheetAnswers | null {
-  const v = readJson(SESSION_PREFIX + wsKey(id))
+/** 保存した入力内容（今の問題にある解答欄だけ。何も入っていなければ null） */
+export function loadWorksheetDraft(ws: Worksheet): WorksheetAnswers | null {
+  const v = readJson(SESSION_PREFIX + wsKey(ws.id))
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
-  const entries = Object.entries(v).filter(([, x]) => typeof x === 'string' || typeof x === 'boolean')
-  return entries.length > 0 ? Object.fromEntries(entries) : null
+  const ids = new Set(collectBlanks(ws).map((b) => b.id))
+  const answers: WorksheetAnswers = Object.fromEntries(
+    Object.entries(v).filter(([id, x]) => ids.has(id) && (typeof x === 'string' || typeof x === 'boolean')),
+  )
+  return isWorksheetTouched(answers) ? answers : null
 }
 
 export function clearWorksheetDraft(id: string) {
