@@ -1,6 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { formatAmountInput, insertAtSelection, readAmountJa } from '../../lib/journal'
+import { deleteBackward, formatAmountInput, insertAtSelection, readAmountJa, toggleDeduction } from '../../lib/journal'
+import { AmountKeypad, type KeypadKey } from './AmountKeypad'
+
+/** 指で操作する端末（スマホ・タブレット）か。そうなら OS のキーボードの代わりにアプリのテンキーを出す */
+const COARSE = '(pointer: coarse)'
+function subscribeCoarse(cb: () => void) {
+  const mq = window.matchMedia(COARSE)
+  mq.addEventListener('change', cb)
+  return () => mq.removeEventListener('change', cb)
+}
+const isCoarse = () => window.matchMedia(COARSE).matches
+
+/** 同じ画面で次にある、入力できる金額欄 */
+function nextAmountInput(from: HTMLInputElement): HTMLInputElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLInputElement>('input[data-amount]')).filter((el) => !el.disabled)
+  const i = all.indexOf(from)
+  return i >= 0 ? (all[i + 1] ?? null) : null
+}
 
 /** 入力補助のボタン。0の数を打ち間違えないよう、まとめて入れる */
 const ZERO_KEYS = ['00', '000'] as const
@@ -37,22 +54,28 @@ function placeKeys(input: HTMLElement, keys: HTMLElement): KeysPos {
  * 金額の入力欄。数字キーボードを出し、入力を終えたら桁区切り（50,000）で表示し直す。
  * 入力中は整形しないので、カーソル位置が飛ばない。
  *
- * 入力中は欄の横に「00」「000」ボタンと金額の読み（5万円など）を出し、
- * 0の数を数えずに入力・確認できるようにする。PC では k キーでも「000」を入れられる。
+ * 入力中は金額の読み（5万円など）と「00」「000」ボタンを出し、0の数を数えずに入力・確認できるようにする。
+ * - スマホ・タブレット：OS のキーボードは出さず、画面下にアプリのテンキー（AmountKeypad）を出す
+ * - PC：欄の横に「00」「000」ボタンを出す。k キーでも「000」を入れられる
  */
 export function AmountInput({
   label,
   value,
   onChange,
   disabled = false,
+  deduction = false,
   className = 'amount',
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   disabled?: boolean
+  /** 控除額の欄（△を入れられる） */
+  deduction?: boolean
   className?: string
 }) {
+  const touch = useSyncExternalStore(subscribeCoarse, isCoarse, () => false)
+  const [hasNext, setHasNext] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const keysRef = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState(false)
@@ -62,6 +85,8 @@ export function AmountInput({
   // フォーカス中に無効になっても blur が来ないブラウザがあるので、ここで閉じる
   if (disabled && focused) setFocused(false)
   const open = focused && !disabled
+  // PC 用の横の補助ボタン
+  const popover = open && !touch
 
   useLayoutEffect(() => {
     const el = inputRef.current
@@ -81,13 +106,13 @@ export function AmountInput({
   // 開いたときと、読みが変わって幅が変わったときに置き直す。
   // 描画前に測って置き直すので、前回の位置が一瞬見えることはない
   useLayoutEffect(() => {
-    if (open) place()
-  }, [open, value, place])
+    if (popover) place()
+  }, [popover, value, place])
 
   // 補助は画面に固定して出す（表の横スクロール枠で切れないように）。
   // スクロールやキーボードの開閉で入力欄が動いたら追いかける。
   useEffect(() => {
-    if (!open) return
+    if (!popover) return
     const onMove = place
     window.addEventListener('scroll', onMove, { capture: true, passive: true })
     window.addEventListener('resize', onMove)
@@ -99,7 +124,19 @@ export function AmountInput({
       window.visualViewport?.removeEventListener('resize', onMove)
       window.visualViewport?.removeEventListener('scroll', onMove)
     }
-  }, [open, place])
+  }, [popover, place])
+
+  // スマホ：テンキーと入力欄以外をタップしたら入力を終える（iOS はタップだけでは blur しないことがある）
+  useEffect(() => {
+    if (!open || !touch) return
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (t === inputRef.current || (t instanceof Element && t.closest('.amount-keypad'))) return
+      inputRef.current?.blur()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [open, touch])
 
   const insert = (text: string) => {
     const el = inputRef.current
@@ -109,6 +146,35 @@ export function AmountInput({
     onChange(next.value)
   }
 
+  const onKey = (k: KeypadKey) => {
+    const el = inputRef.current
+    if (!el) return
+    switch (k.kind) {
+      case 'text':
+        return insert(k.text)
+      case 'backspace': {
+        const next = deleteBackward(el.value, el.selectionStart, el.selectionEnd)
+        pendingCaret.current = next.caret
+        return onChange(next.value)
+      }
+      case 'clear':
+        return onChange('')
+      case 'sign': {
+        const next = toggleDeduction(el.value)
+        pendingCaret.current = next.length
+        return onChange(next)
+      }
+      case 'next': {
+        const next = nextAmountInput(el)
+        if (next) next.focus()
+        else el.blur()
+        return
+      }
+      case 'done':
+        return el.blur()
+    }
+  }
+
   const reading = open ? readAmountJa(value) : null
 
   return (
@@ -116,13 +182,17 @@ export function AmountInput({
       <input
         ref={inputRef}
         aria-label={label}
-        inputMode="numeric"
+        inputMode={touch ? 'none' : 'numeric'}
+        data-amount=""
         autoComplete="off"
         className={className}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        onFocus={() => setFocused(true)}
+        onFocus={(e) => {
+          setFocused(true)
+          setHasNext(nextAmountInput(e.currentTarget) !== null)
+        }}
         onKeyDown={(e) => {
           // PC: k（キロ）で 000 を入れる。日本語入力の変換中は邪魔しない
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -137,7 +207,10 @@ export function AmountInput({
           if (formatted !== e.target.value) onChange(formatted)
         }}
       />
-      {open &&
+      {open && touch && (
+        <AmountKeypad inputRef={inputRef} reading={reading} deduction={deduction} hasNext={hasNext} onKey={onKey} />
+      )}
+      {popover &&
         createPortal(
           <div
             ref={keysRef}

@@ -110,3 +110,22 @@ export function readAmountJa(raw: string): string | null {
   // △0 のような符号つきの0は、ただの0と読む
   return parts.length ? sign + parts.join('') + '円' : '0円'
 }
+
+/** 選択範囲を消す。選択がなければカーソルの前の1文字を消す（テンキーの ⌫）。 */
+export function deleteBackward(
+  value: string,
+  start: number | null,
+  end: number | null,
+): { value: string; caret: number } {
+  const s = Math.min(start ?? value.length, value.length)
+  const e = Math.max(s, Math.min(end ?? s, value.length))
+  if (s !== e) return { value: value.slice(0, s) + value.slice(e), caret: s }
+  if (s === 0) return { value, caret: 0 }
+  return { value: value.slice(0, s - 1) + value.slice(s), caret: s - 1 }
+}
+
+/** 先頭の △ を付け外しする（控除額の欄のテンキー）。 */
+export function toggleDeduction(value: string): string {
+  const v = value.trim()
+  return /^[△▲\-−－]/.test(v) ? v.slice(1) : '△' + v
+}
