@@ -9,6 +9,11 @@
   --subtle: color-mix(in srgb, currentColor 6%, transparent);
 }
 body { margin: 0; }
+/* 設定で選んだ書体（src/lib/fonts/appFont.ts）。読み込み中・失敗時は後ろの端末の書体で表示する */
+:root[data-font='zen'] { font-family: 'Boki Latin', 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
+:root[data-font='mplus'] { font-family: 'M PLUS 1p', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
+:root[data-font='plex'] { font-family: 'IBM Plex Sans JP', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif; }
+:root:not([data-font='system']) :is(input, select, textarea) { font-family: inherit; }
 .container { max-width: 760px; margin: 0 auto; padding: 1rem; }
 h1 { font-size: 1.3rem; margin: 0.5rem 0; }
 h2 { font-size: 1.15rem; }
@@ -65,6 +70,11 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .settings { display: grid; gap: 0.75rem; max-width: 360px; }
 .settings label { display: grid; gap: 0.2rem; }
 .settings input { font: inherit; padding: 0.3rem; }
+.font-choices { display: grid; gap: 0.4rem; max-width: 520px; }
+.font-choice { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.font-choice.active { border-color: var(--accent); background: var(--subtle); }
+.font-sample { padding: 0.6rem 0.75rem; background: var(--subtle); border-radius: 6px; max-width: 520px; }
+.font-sample .num { font-variant-numeric: tabular-nums; }
 .ws-table { border-collapse: collapse; margin: 0.75rem 0; font-size: 0.9rem; }
 .ws-table caption { font-weight: bold; text-align: left; padding: 0.25rem 0; }
 .ws-table th, .ws-table td { border: 1px solid var(--border); padding: 0.2rem 0.4rem; }

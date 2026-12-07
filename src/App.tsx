@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, today } from './lib/date'
+import { APP_FONT_KEY, applyAppFont, defaultAppFont, toAppFont, type AppFont } from './lib/fonts/appFont'
 import { clearStored, useStoredState } from './lib/storage'
 import { DrillView, type DrillRequest } from './features/drill/DrillView'
 import { clearSessions, loadMockResult, withSession } from './features/drill/session'
@@ -131,6 +132,8 @@ export default function App() {
   const [, setDoneChangedAt] = useStoredState<DoneChangedAt>('doneChangedAt', () => ({}))
   const todayDate = useToday()
   useEffect(() => startAutoSync(), [])
+  const [font] = useStoredState<AppFont>(APP_FONT_KEY, defaultAppFont)
+  useEffect(() => applyAppFont(toAppFont(font)), [font])
   const plan = useMemo(() => generatePlan(settings), [settings])
 
   const toggle = (id: string) => {

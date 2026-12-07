@@ -1,0 +1,21 @@
+/*
+ * Zen Kaku Gothic New は数字が細長く、桁ごとに幅が違う（金額の桁がそろわない）ため、
+ * 英数字だけ IBM Plex Sans JP（等幅の数字）の欧文部分で表示する。
+ * 記号（× … ※ など）は日本語の文中で浮かないよう Zen Kaku Gothic New のままにする。
+ */
+@font-face {
+  font-family: 'Boki Latin';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300;
+  src: url('@fontsource/ibm-plex-sans-jp/files/ibm-plex-sans-jp-latin-300-normal.woff2') format('woff2');
+  unicode-range: U+0020-007E, U+00A5;
+}
+@font-face {
+  font-family: 'Boki Latin';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/ibm-plex-sans-jp/files/ibm-plex-sans-jp-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0020-007E, U+00A5;
+}
