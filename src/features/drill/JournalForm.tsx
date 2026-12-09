@@ -31,16 +31,19 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
       <p className="question-text">{question.text}</p>
       <JournalInputTable question={question} value={draft} onChange={setDraft} disabled={answered} />
       {!answered ? (
-        <button
-          className="primary"
-          onClick={() => {
-            const correct = isDraftCorrect(question, draft)
-            setResult(correct)
-            onAnswered(correct)
-          }}
-        >
-          解答する
-        </button>
+        // スマホでは画面の下に固定し、スクロールしなくても押せるようにする
+        <div className="answer-bar">
+          <button
+            className="primary"
+            onClick={() => {
+              const correct = isDraftCorrect(question, draft)
+              setResult(correct)
+              onAnswered(correct)
+            }}
+          >
+            解答する
+          </button>
+        </div>
       ) : (
         <div className={`result ${result ? 'ok' : 'ng'}`}>
           <strong>{result ? '正解！' : '不正解'}</strong>
