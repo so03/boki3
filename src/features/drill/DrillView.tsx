@@ -98,7 +98,8 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: P
     const ws = request.id ? worksheets.find((w) => w.id === request.id) : undefined
     if (ws) {
       return (
-        <section>
+        // solving: スマホでは問題を解いている間ヘッダーとタブを隠す（index.css）
+        <section className="solving">
           <div className="session-head">
             <h2>
               {ws.part}：{ws.title}
@@ -331,7 +332,8 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
 
   const q = fixed[index]
   return (
-    <section>
+    // solving: スマホでは問題を解いている間ヘッダーとタブを隠し、問題と「解答する」を1画面に収める（index.css）
+    <section className="solving">
       <div className="session-head">
         <h2>{title}</h2>
         <span className="muted">

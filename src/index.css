@@ -208,6 +208,20 @@ details.review summary { cursor: pointer; }
   .journal-table select, .journal-table input.amount, .ws-table input.amount, .ws-table select { font-size: 16px; }
   .journal-input .journal-side + .journal-side { margin-top: 0.5rem; }
   .ws-table input.amount, .ws-table.wide input.amount { width: 7rem; }
+  /* 仕訳・第2問・第3問を解いている間はヘッダーとタブを隠し、余白も詰めて問題と入力欄を1画面に収める（DrillView の .solving）。
+     結果画面に移るとヘッダーとタブが戻る。模試は試験中にタブから抜けられるよう対象外 */
+  .container:has(.solving) { padding-top: 0.25rem; }
+  .container:has(.solving) > header { display: none; }
+  .solving .session-head h2 { margin: 0.4rem 0; font-size: 1.05rem; }
+  .solving .question-text { margin: 0.25rem 0 0; padding: 0.5rem 0.65rem; }
+  .solving .journal-input { margin: 0.5rem 0; }
+  .solving .journal-table th { padding: 0.1rem 0.25rem; }
+  .solving .journal-table td { padding: 0.15rem 0.25rem; }
+  /* 「解答する」は画面の下に固定する（テンキーを開いている間はテンキーが上に重なる） */
+  .answer-bar { position: sticky; bottom: 0; z-index: 1; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); background: Canvas; border-top: 1px solid var(--border); }
+  .answer-bar button { width: 100%; padding: 0.55rem; }
+  /* 入力欄にフォーカスして画面が送られるとき、固定した「解答する」の下に隠れないようにする */
+  html:has(.answer-bar) { scroll-padding-bottom: 4.5rem; }
 }
 
 /* 問題と解答のコピー */
