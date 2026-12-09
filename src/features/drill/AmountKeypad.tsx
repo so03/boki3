@@ -16,11 +16,20 @@ let waitingRelease: (() => void) | null = null
 function releaseBottomPadding() {
   waitingRelease?.()
   waitingRelease = null
+  const startHref = location.href
   const shrink = () => {
     if (openKeypads > 0) return true
     const pad = parseFloat(document.body.style.paddingBottom) || 0
     if (pad === 0) return true
-    const contentBottom = document.documentElement.scrollHeight - pad
+    // 一番上にいるとき・別の画面へ移ったときは、外しても見えている部分は動かない
+    if (window.scrollY <= 0 || location.href !== startHref) {
+      document.body.style.paddingBottom = ''
+      return true
+    }
+    // 余白を除いたページの下端（scrollHeight は画面の高さより小さくならないので、body の箱から測る）
+    const body = document.body
+    const contentBottom =
+      body.getBoundingClientRect().bottom + window.scrollY - pad + (parseFloat(getComputedStyle(body).marginBottom) || 0)
     const need = Math.max(0, Math.ceil(window.scrollY + window.innerHeight - contentBottom))
     if (need >= pad) return false
     document.body.style.paddingBottom = need > 0 ? `${need}px` : ''
@@ -54,6 +63,11 @@ const GHOST_MS = 800
 const GHOST_PX = 40
 let ghostGuardInstalled = false
 const rememberPress = (x: number, y: number) => recentPresses.push({ x, y, t: performance.now() })
+/**
+ * 入力を済ませた（または取り消した）が、まだ指が離れていないポインター。
+ * 指を離した時点の位置・時刻で改めて記録し、その後の click を捨てる（長押しや指の移動で記録が外れないように）
+ */
+const settledPointers = new Set<number>()
 
 /**
  * キーは指を離した時点（pointerup）で入力する。ブラウザはその後に click を送ってくるが、
@@ -87,6 +101,14 @@ function installGhostGuard() {
     },
     true,
   )
+  window.addEventListener(
+    'pointerup',
+    (e) => {
+      if (settledPointers.delete(e.pointerId)) rememberPress(e.clientX, e.clientY)
+    },
+    true,
+  )
+  window.addEventListener('pointercancel', (e) => settledPointers.delete(e.pointerId), true)
 }
 
 export type KeypadKey =
@@ -182,13 +204,15 @@ export function AmountKeypad({
     let closed = false
     for (const [id, p] of pressed.current) {
       pressed.current.delete(id)
+      // この指が後で離れたときの click も捨てる
+      settledPointers.add(id)
       if (!onKeyArea(p.el, p.x, p.y)) continue
       commit(p.key, p.x, p.y)
       if (p.key.kind === 'done' || p.key.kind === 'next') closed = true
     }
     // 「完了」「次へ」でこのテンキーが閉じたら、今触れた指の入力はしない（その click も下へ通さない）
     if (closed) {
-      rememberPress(e.clientX, e.clientY)
+      settledPointers.add(e.pointerId)
       return
     }
     pressed.current.set(e.pointerId, { key: k, el: e.currentTarget, x: e.clientX, y: e.clientY })
@@ -206,7 +230,7 @@ export function AmountKeypad({
     if (!p) return
     pressed.current.delete(e.pointerId)
     // キーから大きく外れた所で離したら、押すのをやめたとみなす（その後の click でも入力しない）
-    if (!onKeyArea(e.currentTarget, e.clientX, e.clientY)) {
+    if (!onKeyArea(p.el, e.clientX, e.clientY)) {
       rememberPress(e.clientX, e.clientY)
       return
     }
