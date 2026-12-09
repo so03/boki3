@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 
 /** テンキーが開いている数。欄を移るときに下の余白が一瞬消えて画面が跳ねないよう数える */
 let openKeypads = 0
+/** 閉じた後、余白を外し始めるまでのタイマー */
+let releaseTimer: ReturnType<typeof setTimeout> | undefined
 /** 閉じた後、ページ下の余白を外し終えるまでの監視を止める */
 let waitingRelease: (() => void) | null = null
 
@@ -43,13 +45,17 @@ function releaseBottomPadding() {
     if (openKeypads === 0) document.body.style.paddingBottom = ''
     stop()
   }
+  // 解答後に解説が出るなど、スクロールせずに中身が変わったときも測り直す
+  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onChange)
   const stop = () => {
+    ro?.disconnect()
     window.removeEventListener('scroll', onChange)
     window.removeEventListener('resize', onChange)
     window.removeEventListener('hashchange', onRoute)
     window.removeEventListener('popstate', onRoute)
     waitingRelease = null
   }
+  ro?.observe(document.body)
   window.addEventListener('scroll', onChange, { passive: true })
   window.addEventListener('resize', onChange)
   window.addEventListener('hashchange', onRoute)
@@ -61,6 +67,8 @@ function releaseBottomPadding() {
 const recentPresses: { x: number; y: number; t: number }[] = []
 const GHOST_MS = 800
 const GHOST_PX = 40
+/** ブラウザが指を離してから click を送るまでの余裕 */
+const GHOST_SETTLE_MS = 300
 let ghostGuardInstalled = false
 const rememberPress = (x: number, y: number) => recentPresses.push({ x, y, t: performance.now() })
 /**
@@ -68,6 +76,10 @@ const rememberPress = (x: number, y: number) => recentPresses.push({ x, y, t: pe
  * 指を離した時点の位置・時刻で改めて記録し、その後の click を捨てる（長押しや指の移動で記録が外れないように）
  */
 const settledPointers = new Set<number>()
+/** 「次へ」を押したまま触れたキー。指を離したときに次の欄のテンキーで入力する */
+const carriedKeys = new Map<number, KeypadKey>()
+/** 今開いているテンキーのキー入力 */
+let activeOnKey: ((k: KeypadKey) => void) | null = null
 
 /**
  * キーは指を離した時点（pointerup）で入力する。ブラウザはその後に click を送ってくるが、
@@ -93,22 +105,36 @@ function installGhostGuard() {
   window.addEventListener('mousedown', block(false), true)
   window.addEventListener('mouseup', block(false), true)
   window.addEventListener('click', block(true), true)
-  // 次のタップが始まったら、前のタップの click はもう来ない
+  // 次のタップが始まったら、少し前のタップの click はもう来ない（同じ場所をすぐ押し直したときに捨てないように）。
+  // 離した直後の別の指のタッチでは消さない（click がまだ来ていないことがある）
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (!(e.target instanceof Element && e.target.closest('.amount-keypad'))) recentPresses.length = 0
+      if (e.target instanceof Element && e.target.closest('.amount-keypad')) return
+      const now = performance.now()
+      for (let i = recentPresses.length - 1; i >= 0; i--) if (now - recentPresses[i].t > GHOST_SETTLE_MS) recentPresses.splice(i, 1)
     },
     true,
   )
   window.addEventListener(
     'pointerup',
     (e) => {
-      if (settledPointers.delete(e.pointerId)) rememberPress(e.clientX, e.clientY)
+      if (!settledPointers.delete(e.pointerId)) return
+      rememberPress(e.clientX, e.clientY)
+      const k = carriedKeys.get(e.pointerId)
+      carriedKeys.delete(e.pointerId)
+      if (k) activeOnKey?.(k)
     },
     true,
   )
-  window.addEventListener('pointercancel', (e) => settledPointers.delete(e.pointerId), true)
+  window.addEventListener(
+    'pointercancel',
+    (e) => {
+      settledPointers.delete(e.pointerId)
+      carriedKeys.delete(e.pointerId)
+    },
+    true,
+  )
 }
 
 export type KeypadKey =
@@ -162,6 +188,7 @@ export function AmountKeypad({
     const pad = padRef.current
     if (!pad) return
     openKeypads++
+    clearTimeout(releaseTimer)
     waitingRelease?.()
     waitingRelease = null
     const fit = () => {
@@ -182,7 +209,8 @@ export function AmountKeypad({
       openKeypads--
       // 次の欄のテンキーが続けて開くときは余白を残す。
       // タップで閉じたときは、そのタップ（クリック）が済むまで待ってから外し、押した場所がずれないようにする
-      setTimeout(releaseBottomPadding, 400)
+      clearTimeout(releaseTimer)
+      releaseTimer = setTimeout(releaseBottomPadding, 400)
     }
   }, [inputRef])
 
@@ -190,6 +218,17 @@ export function AmountKeypad({
   // click で入力すると、速く打って前の指が離れる前に次の指が触れたとき（ロールオーバー）や、
   // 押している間に指が少し動いたときに、ブラウザが click を出さず入力が抜けてしまう
   const pressed = useRef(new Map<number, Press>())
+  const onKeyRef = useRef(onKey)
+  useLayoutEffect(() => {
+    onKeyRef.current = onKey
+  })
+  useLayoutEffect(() => {
+    const f = (k: KeypadKey) => onKeyRef.current(k)
+    activeOnKey = f
+    return () => {
+      if (activeOnKey === f) activeOnKey = null
+    }
+  }, [])
 
   const commit = (k: KeypadKey, x: number, y: number) => {
     rememberPress(x, y)
@@ -201,18 +240,20 @@ export function AmountKeypad({
     installGhostGuard()
     // 前の指を離す前に次のキーに触れたら、前のキーをここで入力する（押した順に入るように）。
     // キーから指を外して取り消そうとしている指は入力しない
-    let closed = false
+    let closed: 'done' | 'next' | null = null
     for (const [id, p] of pressed.current) {
       pressed.current.delete(id)
       // この指が後で離れたときの click も捨てる
       settledPointers.add(id)
       if (!onKeyArea(p.el, p.x, p.y)) continue
       commit(p.key, p.x, p.y)
-      if (p.key.kind === 'done' || p.key.kind === 'next') closed = true
+      if (p.key.kind === 'done' || p.key.kind === 'next') closed = p.key.kind
     }
-    // 「完了」「次へ」でこのテンキーが閉じたら、今触れた指の入力はしない（その click も下へ通さない）
+    // 「完了」「次へ」でこのテンキーが閉じたら、今触れた指の click は下へ通さない。
+    // 「次へ」なら、そのキーは指を離したときに次の欄へ入力する（速く打っても次の欄の1文字目が抜けないように）
     if (closed) {
       settledPointers.add(e.pointerId)
+      if (closed === 'next' && k.kind === 'text') carriedKeys.set(e.pointerId, k)
       return
     }
     pressed.current.set(e.pointerId, { key: k, el: e.currentTarget, x: e.clientX, y: e.clientY })
