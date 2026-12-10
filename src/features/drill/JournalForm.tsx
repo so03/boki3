@@ -21,7 +21,7 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
   const [draft, setDraftState] = useState(() => initialDraft ?? emptyDraft())
   const [result, setResult] = useState<boolean | null>(initialResult)
   // 貸借の不一致などで採点しなかったときのメッセージ。入力を直したら消す
-  const [inputError, setInputError] = useState<string | null>(null)
+  const [inputError, setInputError] = useState<{ message: string; count: number } | null>(null)
   const setDraft = (d: JournalDraft) => {
     setDraftState(d)
     setInputError(null)
@@ -34,29 +34,33 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
       <p className="question-text">{question.text}</p>
       <JournalInputTable question={question} value={draft} onChange={setDraft} disabled={answered} />
       {!answered ? (
-        // スマホでは画面の下に固定し、スクロールしなくても押せるようにする
-        <div className="answer-bar">
+        <>
+          {/* スマホで下に固定する answer-bar の外に出し、固定部分が高くなって入力欄を隠さないようにする */}
           {inputError && (
-            <p className="error input-error" role="alert">
-              {inputError}修正してから解答してください。
+            // 同じエラーでも押すたびに読み上げられるよう、key を変えて作り直す
+            <p key={inputError.count} className="error input-error" role="alert">
+              {inputError.message}修正してから解答してください。
             </p>
           )}
-          <button
-            className="primary"
-            onClick={() => {
-              const error = draftInputError(draft)
-              if (error) {
-                setInputError(error)
-                return
-              }
-              const correct = isDraftCorrect(question, draft)
-              setResult(correct)
-              onAnswered(correct)
-            }}
-          >
-            解答する
-          </button>
-        </div>
+          {/* スマホでは画面の下に固定し、スクロールしなくても押せるようにする */}
+          <div className="answer-bar">
+            <button
+              className="primary"
+              onClick={() => {
+                const error = draftInputError(draft)
+                if (error) {
+                  setInputError((prev) => ({ message: error, count: (prev?.count ?? 0) + 1 }))
+                  return
+                }
+                const correct = isDraftCorrect(question, draft)
+                setResult(correct)
+                onAnswered(correct)
+              }}
+            >
+              解答する
+            </button>
+          </div>
+        </>
       ) : (
         <div className={`result ${result ? 'ok' : 'ng'}`}>
           <strong>{result ? '正解！' : '不正解'}</strong>
