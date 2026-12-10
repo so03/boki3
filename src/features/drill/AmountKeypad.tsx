@@ -87,10 +87,11 @@ const markKeyPointer = () => {
 }
 const POINTER_CLICK_MS = 1000
 
-/** 「完了」で閉じた後、指を離した後に遅れて来る click を受け止める覆いを出しておく時間 */
-const SHIELD_MS = 500
-/** 覆いを出してからこの時間が過ぎた後のタッチは、遅れた click ではなく次の操作とみなして通す */
-const SHIELD_PASS_MS = 150
+/**
+ * 「完了」で閉じた後、指を離した後に遅れて来る click を受け止める覆いを出しておく時間。
+ * この間のタップは覆いが受け止めて何も起きない（人が閉じてすぐ次を押す間隔より短くする）
+ */
+const SHIELD_MS = 400
 /** 今出ている覆いを外す */
 let removeShield: (() => void) | null = null
 
@@ -98,7 +99,9 @@ let removeShield: (() => void) | null = null
  * 「完了」などでテンキーを閉じたとき、テンキーのあった場所（と少し上）に透明な覆いをしばらく置く。
  * iPhone の Safari は、指を離した後の click を近くの押せる要素へ寄せて送ることがあり、位置では見分けきれない。
  * 覆いがあれば、その click は下にあった科目欄や「解答する」には届かない。
- * 遅れた click を1回受け止めたとき・次の操作が始まったとき・テンキーがまた開いたとき・時間が経ったときに外す。
+ * 時間が経ったとき・遅れた click をガードが受け止めたとき・テンキーがまた開いたときに外す。
+ * 途中で外すと、その時のタップがどこにも届かなくなる（Chromium は消えた要素の click を body に送る）ので、
+ * 覆いに触れたタップでは外さない。
  */
 function shieldClosedArea(rect: DOMRect) {
   removeShield?.()
@@ -115,7 +118,6 @@ function shieldClosedArea(rect: DOMRect) {
     zIndex: '31',
     touchAction: 'manipulation',
   })
-  const born = performance.now()
   const swallow = (e: Event) => {
     e.preventDefault()
     e.stopPropagation()
@@ -125,18 +127,10 @@ function shieldClosedArea(rect: DOMRect) {
     shield.remove()
     if (removeShield === remove) removeShield = null
   }
-  // 覆いを出してしばらく経ってからのタッチは次の操作なので、覆いを外して下の要素に届ける
-  // （click はこの後に、その時点で指の下にある要素へ送られる）
-  shield.addEventListener('pointerdown', (e) => {
-    if (performance.now() - born >= SHIELD_PASS_MS) remove()
-    else swallow(e)
-  })
+  shield.addEventListener('pointerdown', swallow)
   shield.addEventListener('mousedown', swallow)
   shield.addEventListener('mouseup', swallow)
-  shield.addEventListener('click', (e) => {
-    swallow(e)
-    remove()
-  })
+  shield.addEventListener('click', swallow)
   const timer = setTimeout(remove, SHIELD_MS)
   removeShield = remove
   document.body.appendChild(shield)
