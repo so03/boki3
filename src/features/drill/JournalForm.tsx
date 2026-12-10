@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { JournalQuestion } from '../../data/journalQuestions'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from './JournalInput'
-import { emptyDraft, isDraftCorrect } from './journalDraft'
+import { draftInputError, emptyDraft, isDraftCorrect } from './journalDraft'
 import { CopyButton } from '../copy/CopyButton'
 import { journalCopyText } from '../../lib/copyText'
 
@@ -20,8 +20,11 @@ interface Props {
 export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft, initialResult = null, onDraftChange }: Props) {
   const [draft, setDraftState] = useState(() => initialDraft ?? emptyDraft())
   const [result, setResult] = useState<boolean | null>(initialResult)
+  // 貸借の不一致などで採点しなかったときのメッセージ。入力を直したら消す
+  const [inputError, setInputError] = useState<string | null>(null)
   const setDraft = (d: JournalDraft) => {
     setDraftState(d)
+    setInputError(null)
     onDraftChange?.(d)
   }
   const answered = result !== null
@@ -33,9 +36,19 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
       {!answered ? (
         // スマホでは画面の下に固定し、スクロールしなくても押せるようにする
         <div className="answer-bar">
+          {inputError && (
+            <p className="error input-error" role="alert">
+              {inputError}修正してから解答してください。
+            </p>
+          )}
           <button
             className="primary"
             onClick={() => {
+              const error = draftInputError(draft)
+              if (error) {
+                setInputError(error)
+                return
+              }
               const correct = isDraftCorrect(question, draft)
               setResult(correct)
               onAnswered(correct)

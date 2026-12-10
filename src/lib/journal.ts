@@ -76,6 +76,24 @@ export function sideTotal(lines: JournalLine[]): number {
   return lines.reduce((s, l) => s + (Number.isNaN(l.amount) ? 0 : l.amount), 0)
 }
 
+const yen = (n: number) => n.toLocaleString('ja-JP')
+
+/**
+ * 「解答する」の前に直してもらう入力ミスを返す（なければ null）。
+ * 演習では貸借平均の原理を前提にし、借方合計と貸方合計が一致しない解答は採点しない。
+ * 何も入力していないときは null（分からないときに答えを見られるようにする）。
+ */
+export function entryInputError(debit: JournalInputLine[], credit: JournalInputLine[]): string | null {
+  const rows = [...debit, ...credit]
+  if (rows.some((l) => l.account === '' && l.amount.trim() !== '')) return '勘定科目を選んでいない行があります。'
+  if (rows.some((l) => l.account !== '' && l.amount.trim() === '')) return '金額を入力していない行があります。'
+  if (rows.some((l) => l.account !== '' && Number.isNaN(parseAmount(l.amount)))) return '金額は数字で入力してください。'
+  const d = sideTotal(toLines(debit))
+  const c = sideTotal(toLines(credit))
+  if (d !== c) return `借方合計（${yen(d)}円）と貸方合計（${yen(c)}円）が一致していません。`
+  return null
+}
+
 /**
  * 入力欄の選択範囲（カーソル位置）に文字列を差し込む。「000」ボタンなどで使う。
  * 戻り値の caret は差し込んだ直後のカーソル位置。
