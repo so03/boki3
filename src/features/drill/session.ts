@@ -3,7 +3,7 @@ import { collectBlanks, isWorksheetTouched, type Worksheet, type WorksheetAnswer
 import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
 import { isDraftTouched } from './journalDraft'
 
-export type DrillRequest =
+export type DrillRequest = (
   | { mode: 'topic'; topicId: string; session?: string }
   | { mode: 'wrong'; session?: string }
   /** 指定した問題（模試の間違えた・空欄の問題） */
@@ -11,6 +11,13 @@ export type DrillRequest =
   | { mode: 'random'; count: number; session?: string }
   | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
   | { mode: 'mock'; session?: string }
+) & {
+  /**
+   * 学習計画のタスクの「演習する」から始めたときのタスク。最後まで解いたらそのタスクを完了にする。
+   * タスクIDは日付と並び順なので、計画を作り直したあとに別のタスクを完了にしないよう題名も持つ。
+   */
+  task?: { id: string; title: string }
+}
 
 /**
  * 仕訳演習・模試を始めるたびに別の ID を付ける。途中で教科書を開いて「戻る」で戻ったとき、リロードしたとき、
