@@ -78,13 +78,11 @@ interface Props {
   exitLabel: string
   onLesson: (topicId: string) => void
   /** 計画のタスクから始めた演習を最後まで解いた（第2問・第3問・模試は採点した）ときに呼ぶ */
-  onCompleteTask: (taskId: string) => void
+  onCompleteTask: (task: { id: string; title: string }) => boolean
 }
 
 export function DrillView({ request, onRequest, onExit, exitLabel, onLesson, onCompleteTask }: Props) {
-  const completeTask = () => {
-    if (request?.taskId) onCompleteTask(request.taskId)
-  }
+  const completeTask = () => !!request?.task && onCompleteTask(request.task)
 
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
@@ -97,7 +95,7 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson, onC
         onExit={onExit}
         exitLabel={exitLabel}
         onRetry={(ids) => onRequest({ mode: 'ids', ids })}
-        onGraded={completeTask}
+        onGraded={() => void completeTask()}
       />
     )
 
@@ -291,8 +289,8 @@ interface SessionProps {
   session?: string
   questions: JournalQuestion[]
   onAnswered: (questionId: string, correct: boolean) => void
-  /** 最後の問題の「次へ」で結果画面に進んだ（結果画面を開き直したときは呼ばない） */
-  onFinished: () => void
+  /** 最後の問題の「次へ」で結果画面に進んだ（結果画面を開き直したときは呼ばない）。計画のタスクを完了にしたら true */
+  onFinished: () => boolean
   onExit: () => void
   exitLabel: string
   onLesson: (topicId: string) => void
@@ -306,6 +304,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onFinish
   const [results, setResults] = useState<boolean[]>(() => saved?.results ?? [])
   const [index, setIndex] = useState(() => saved?.index ?? 0)
   const [draft, setDraft] = useState<JournalDraft | undefined>(() => saved?.draft)
+  const [taskCompleted, setTaskCompleted] = useState(false)
 
   useEffect(() => {
     saveSession(session, { questionIds: fixed.map((q) => q.id), results, index, draft })
@@ -334,7 +333,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onFinish
           {correct} / {fixed.length} 問正解
         </p>
         {correct < fixed.length && <p>間違えた問題は、演習メニューの「間違えた問題」から解き直せます。</p>}
-        {request.taskId && <p className="muted small">学習計画のタスクを完了にしました。</p>}
+        {taskCompleted && <p className="muted small">学習計画のタスクを完了にしました。</p>}
         <button className="primary" onClick={onExit}>
           {exitLabel}
         </button>
@@ -369,7 +368,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onFinish
         onNext={() => {
           setIndex((i) => i + 1)
           setDraft(undefined)
-          if (index === fixed.length - 1) onFinished()
+          if (index === fixed.length - 1) setTaskCompleted(onFinished())
         }}
       />
       <p className="small">

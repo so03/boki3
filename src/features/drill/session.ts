@@ -12,8 +12,11 @@ export type DrillRequest = (
   | { mode: 'worksheet'; part: Worksheet['part']; id?: string }
   | { mode: 'mock'; session?: string }
 ) & {
-  /** 学習計画のタスクの「演習する」から始めたときのタスクID。最後まで解いたらそのタスクを完了にする */
-  taskId?: string
+  /**
+   * 学習計画のタスクの「演習する」から始めたときのタスク。最後まで解いたらそのタスクを完了にする。
+   * タスクIDは日付と並び順なので、計画を作り直したあとに別のタスクを完了にしないよう題名も持つ。
+   */
+  task?: { id: string; title: string }
 }
 
 /**

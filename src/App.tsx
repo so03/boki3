@@ -220,11 +220,13 @@ export default function App() {
       return next
     })
   }
-  // 計画のタスクから始めた演習を最後まで解いたら、そのタスクを完了にする（完了済みなら何もしない・外さない）
-  const completeTask = (id: string) => {
-    if (done[id] || !plan.some((d) => d.tasks.some((t) => t.id === id))) return
+  // 計画のタスクから始めた演習を最後まで解いたら、そのタスクを完了にする（完了済みなら何もしない・外さない）。
+  // 完了にしたら true。計画を作り直してタスクが変わっていたら何もしない
+  const completeTask = ({ id, title }: { id: string; title: string }): boolean => {
+    if (done[id] || !plan.some((d) => d.tasks.some((t) => t.id === id && t.title === title))) return false
     setDoneChangedAt((c) => ({ ...c, [id]: nextChangedAt(c) }))
     setDone((d) => (d[id] ? d : { ...d, [id]: todayDate }))
+    return true
   }
   // 演習は始めた画面を覚えておき、「中断」・解き終わりでそこへ戻る
   const openDrill = (req: DrillRequest | null) =>
