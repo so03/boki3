@@ -359,8 +359,9 @@ export function AmountKeypad({
       // 指で押した分は pointerup で入力済み。その click は、ガードで捨てきれなくても（位置が寄せられたときなど）ここで無視する。
       // 「次へ」の後は同じ場所に次の欄のテンキーが開くので、そのキーに当たっても入力しない。
       // 入力するのは、指で触れずに来た click（読み上げソフトなどからの操作）だけ
-      onClick={() => {
-        if (performance.now() - lastKeyPointer < POINTER_CLICK_MS) return
+      onClick={(e) => {
+        // detail が 0 の click はキーボードや読み上げソフトからの操作なので、時間によらず入力する
+        if (e.detail !== 0 && performance.now() - lastKeyPointer < POINTER_CLICK_MS) return
         onKey(k)
       }}
     >
