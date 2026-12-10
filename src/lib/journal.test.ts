@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deleteBackward, formatAmountInput, insertAtSelection, toggleDeduction, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
+import { deleteBackward, entryInputError, formatAmountInput, insertAtSelection, toggleDeduction, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
 
 const expected = {
   debit: [
@@ -119,5 +119,27 @@ describe('isCorrectEntry', () => {
         { account: '', amount: '' },
       ]),
     ).toEqual([{ account: '当座預金', amount: 6500 }])
+  })
+})
+
+describe('entryInputError', () => {
+  const row = (account: string, amount: string) => ({ account, amount })
+  const blank = row('', '')
+  it('貸借が一致していればエラーなし（行の分け方は問わない）', () => {
+    expect(entryInputError([row('旅費交通費', '4,000'), row('消耗品費', '2500'), blank], [row('当座預金', '6,500'), blank])).toBeNull()
+  })
+  it('何も入力していなければエラーなし', () => {
+    expect(entryInputError([blank, blank], [blank, blank])).toBeNull()
+  })
+  it('借方合計と貸方合計が違えばエラー', () => {
+    expect(entryInputError([row('旅費交通費', '4,000')], [row('当座預金', '6,500')])).toBe(
+      '借方合計（4,000円）と貸方合計（6,500円）が一致していません。',
+    )
+    expect(entryInputError([row('旅費交通費', '4,000')], [blank])).toMatch('一致していません')
+  })
+  it('科目と金額がそろっていない行・数字でない金額はエラー', () => {
+    expect(entryInputError([row('', '4,000')], [row('当座預金', '4,000')])).toMatch('勘定科目を選んでいない')
+    expect(entryInputError([row('旅費交通費', '')], [blank])).toMatch('金額を入力していない')
+    expect(entryInputError([row('旅費交通費', '4a')], [row('当座預金', '4a')])).toMatch('数字で入力')
   })
 })

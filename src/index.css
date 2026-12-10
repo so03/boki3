@@ -30,6 +30,7 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .small { font-size: 0.85rem; }
 .big { font-size: 1.6rem; font-weight: bold; }
 .error { color: var(--ng); }
+.input-error { margin: 0.5rem 0; font-size: 0.9rem; }
 .countdown { font-size: 1.1rem; margin-bottom: 0.5rem; }
 .countdown strong { font-size: 1.4rem; color: var(--accent); }
 .progress { height: 10px; background: var(--subtle); border-radius: 5px; overflow: hidden; }
