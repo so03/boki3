@@ -77,9 +77,15 @@ interface Props {
   /** 戻り先を表すボタンの文言 */
   exitLabel: string
   onLesson: (topicId: string) => void
+  /** 計画のタスクから始めた演習を最後まで解いた（第2問・第3問・模試は採点した）ときに呼ぶ */
+  onCompleteTask: (taskId: string) => void
 }
 
-export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: Props) {
+export function DrillView({ request, onRequest, onExit, exitLabel, onLesson, onCompleteTask }: Props) {
+  const completeTask = () => {
+    if (request?.taskId) onCompleteTask(request.taskId)
+  }
+
   const [records, setRecords] = useStoredState<Records>('records', () => ({}))
   const [wsRecords, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
 
@@ -91,6 +97,7 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: P
         onExit={onExit}
         exitLabel={exitLabel}
         onRetry={(ids) => onRequest({ mode: 'ids', ids })}
+        onGraded={completeTask}
       />
     )
 
@@ -115,6 +122,7 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: P
             onGraded={(r) => {
               setWsRecords((rec) => recordWorksheet(rec, ws.id, r.score, new Date().toISOString()))
               logWorksheetScores([[ws.id, r.score]])
+              completeTask()
             }}
             onDone={onExit}
             doneLabel={exitLabel}
@@ -149,6 +157,7 @@ export function DrillView({ request, onRequest, onExit, exitLabel, onLesson }: P
           const topicId = journalQuestions.find((q) => q.id === id)?.topicId
           if (topicId) logJournalAnswers([[topicId, correct]])
         }}
+        onFinished={completeTask}
         onExit={onExit}
         exitLabel={exitLabel}
         onLesson={onLesson}
@@ -282,12 +291,14 @@ interface SessionProps {
   session?: string
   questions: JournalQuestion[]
   onAnswered: (questionId: string, correct: boolean) => void
+  /** 最後の問題の「次へ」で結果画面に進んだ（結果画面を開き直したときは呼ばない） */
+  onFinished: () => void
   onExit: () => void
   exitLabel: string
   onLesson: (topicId: string) => void
 }
 
-function DrillSession({ request, title, session, questions, onAnswered, onExit, exitLabel, onLesson }: SessionProps) {
+function DrillSession({ request, title, session, questions, onAnswered, onFinished, onExit, exitLabel, onLesson }: SessionProps) {
   // 途中で教科書を開いて戻ってきたら、解いていた問題・入力内容・解説の表示まで復元する
   const [saved] = useState(() => restoreSession(session))
   // 出題中に記録が変わっても問題セットが入れ替わらないよう固定する
@@ -323,6 +334,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
           {correct} / {fixed.length} 問正解
         </p>
         {correct < fixed.length && <p>間違えた問題は、演習メニューの「間違えた問題」から解き直せます。</p>}
+        {request.taskId && <p className="muted small">学習計画のタスクを完了にしました。</p>}
         <button className="primary" onClick={onExit}>
           {exitLabel}
         </button>
@@ -357,6 +369,7 @@ function DrillSession({ request, title, session, questions, onAnswered, onExit, 
         onNext={() => {
           setIndex((i) => i + 1)
           setDraft(undefined)
+          if (index === fixed.length - 1) onFinished()
         }}
       />
       <p className="small">

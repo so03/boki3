@@ -220,6 +220,12 @@ export default function App() {
       return next
     })
   }
+  // 計画のタスクから始めた演習を最後まで解いたら、そのタスクを完了にする（完了済みなら何もしない・外さない）
+  const completeTask = (id: string) => {
+    if (done[id] || !plan.some((d) => d.tasks.some((t) => t.id === id))) return
+    setDoneChangedAt((c) => ({ ...c, [id]: nextChangedAt(c) }))
+    setDone((d) => (d[id] ? d : { ...d, [id]: todayDate }))
+  }
   // 演習は始めた画面を覚えておき、「中断」・解き終わりでそこへ戻る
   const openDrill = (req: DrillRequest | null) =>
     navigate(req ? { tab: 'drill', drill: withSession(req), from: originOf(current.current) } : { tab: 'drill', drill: null })
@@ -300,6 +306,7 @@ export default function App() {
             onExit={exitDrill}
             exitLabel={originLabel(loc.from)}
             onLesson={openLesson}
+            onCompleteTask={completeTask}
           />
         )}
         {tab === 'analytics' && (

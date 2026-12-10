@@ -32,7 +32,7 @@ export function TaskItem({ task, done, onToggle, onDrill, onLesson, showDetail =
         </button>
       )}
       {drill && (
-        <button className={`small-btn ${task.kind === 'learn' ? 'next-btn' : ''}`} onClick={() => onDrill(drill)}>
+        <button className={`small-btn ${task.kind === 'learn' ? 'next-btn' : ''}`} onClick={() => onDrill({ ...drill, taskId: task.id })}>
           演習する
         </button>
       )}

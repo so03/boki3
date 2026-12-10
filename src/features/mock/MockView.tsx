@@ -33,6 +33,8 @@ interface Props {
   exitLabel?: string
   /** 第1問の間違えた・空欄の問題を解き直す */
   onRetry: (questionIds: string[]) => void
+  /** 採点した（結果画面を開き直したときは呼ばない） */
+  onGraded?: () => void
 }
 
 interface Graded {
@@ -95,7 +97,7 @@ function restoreGraded(session: string | undefined): { exam: MockExam; graded: G
   }
 }
 
-export function MockView({ session, onExit, exitLabel = '演習メニューへ', onRetry }: Props) {
+export function MockView({ session, onExit, exitLabel = '演習メニューへ', onRetry, onGraded }: Props) {
   const [history, setHistory] = useStoredState<MockRecord[]>('mockRecords', () => [])
   const [, setRecords] = useStoredState<Records>('records', () => ({}))
   const [, setWsRecords] = useStoredState<WorksheetRecords>('worksheetRecords', () => ({}))
@@ -210,6 +212,7 @@ export function MockView({ session, onExit, exitLabel = '演習メニューへ',
           record,
         })
         setGraded({ record, journal, drafts: journalDrafts, part2, part3, wsAnswers })
+        onGraded?.()
       }}
     />
   )
