@@ -66,8 +66,7 @@ function releaseBottomPadding() {
 /** 指で押して入力したキーの位置と時刻。この直後に来るクリックは入力済みなので捨てる */
 const recentPresses: { x: number; y: number; t: number }[] = []
 const GHOST_MS = 800
-// iPhone の Safari は、指の位置から近くの押せる要素へ寄せて click を送ることがあるので広めに取る
-const GHOST_PX = 60
+const GHOST_PX = 40
 /** ブラウザが指を離してから click を送るまでの余裕 */
 const GHOST_SETTLE_MS = 300
 let ghostGuardInstalled = false
@@ -81,31 +80,42 @@ const settledPointers = new Set<number>()
 const carriedKeys = new Map<number, KeypadKey>()
 /** 今開いているテンキーのキー入力 */
 let activeOnKey: ((k: KeypadKey) => void) | null = null
-/** テンキーのキーに指（またはマウス）で最後に触れた時刻。この直後の click は入力済みの押下から来たもの */
-let lastKeyPointerDown = -Infinity
+/** テンキーのキーに指（またはマウス）で最後に触れた・離した時刻。この直後の click は入力済みの押下から来たもの */
+let lastKeyPointer = -Infinity
+const markKeyPointer = () => {
+  lastKeyPointer = performance.now()
+}
 const POINTER_CLICK_MS = 1000
 
 /** 「完了」で閉じた後、指を離した後に遅れて来る click を受け止める覆いを出しておく時間 */
 const SHIELD_MS = 500
+/** 覆いを出してからこの時間が過ぎた後のタッチは、遅れた click ではなく次の操作とみなして通す */
+const SHIELD_PASS_MS = 150
+/** 今出ている覆いを外す */
+let removeShield: (() => void) | null = null
 
 /**
- * 「完了」でテンキーを閉じたとき、テンキーのあった場所に透明な覆いをしばらく置く。
- * 指を離した後にブラウザが送る click・mousedown は、位置を寄せられてもこの覆いに当たり、
- * 下にあった科目欄や「解答する」には届かない。click を1回受け止めるか、時間が経ったら外す。
+ * 「完了」などでテンキーを閉じたとき、テンキーのあった場所（と少し上）に透明な覆いをしばらく置く。
+ * iPhone の Safari は、指を離した後の click を近くの押せる要素へ寄せて送ることがあり、位置では見分けきれない。
+ * 覆いがあれば、その click は下にあった科目欄や「解答する」には届かない。
+ * 遅れた click を1回受け止めたとき・次の操作が始まったとき・テンキーがまた開いたとき・時間が経ったときに外す。
  */
 function shieldClosedArea(rect: DOMRect) {
+  removeShield?.()
   const shield = document.createElement('div')
   shield.className = 'amount-keypad-shield'
   shield.setAttribute('aria-hidden', 'true')
+  const top = Math.max(0, rect.top - GHOST_PX)
   Object.assign(shield.style, {
     position: 'fixed',
     left: `${rect.left}px`,
-    top: `${rect.top}px`,
+    top: `${top}px`,
     width: `${rect.width}px`,
-    height: `${rect.height}px`,
+    height: `${rect.bottom - top}px`,
     zIndex: '31',
-    touchAction: 'none',
+    touchAction: 'manipulation',
   })
+  const born = performance.now()
   const swallow = (e: Event) => {
     e.preventDefault()
     e.stopPropagation()
@@ -113,8 +123,14 @@ function shieldClosedArea(rect: DOMRect) {
   const remove = () => {
     clearTimeout(timer)
     shield.remove()
+    if (removeShield === remove) removeShield = null
   }
-  shield.addEventListener('pointerdown', swallow)
+  // 覆いを出してしばらく経ってからのタッチは次の操作なので、覆いを外して下の要素に届ける
+  // （click はこの後に、その時点で指の下にある要素へ送られる）
+  shield.addEventListener('pointerdown', (e) => {
+    if (performance.now() - born >= SHIELD_PASS_MS) remove()
+    else swallow(e)
+  })
   shield.addEventListener('mousedown', swallow)
   shield.addEventListener('mouseup', swallow)
   shield.addEventListener('click', (e) => {
@@ -122,6 +138,7 @@ function shieldClosedArea(rect: DOMRect) {
     remove()
   })
   const timer = setTimeout(remove, SHIELD_MS)
+  removeShield = remove
   document.body.appendChild(shield)
 }
 
@@ -145,6 +162,8 @@ function installGhostGuard() {
     if (!isGhost(e, consume)) return
     e.preventDefault()
     e.stopImmediatePropagation()
+    // 遅れた click をここで受け止めたなら、覆いはもう要らない
+    if (consume) removeShield?.()
   }
   window.addEventListener('mousedown', block(false), true)
   window.addEventListener('mouseup', block(false), true)
@@ -164,6 +183,7 @@ function installGhostGuard() {
     'pointerup',
     (e) => {
       if (!settledPointers.delete(e.pointerId)) return
+      markKeyPointer()
       rememberPress(e.clientX, e.clientY)
       const k = carriedKeys.get(e.pointerId)
       carriedKeys.delete(e.pointerId)
@@ -232,6 +252,7 @@ export function AmountKeypad({
     const pad = padRef.current
     if (!pad) return
     openKeypads++
+    removeShield?.()
     clearTimeout(releaseTimer)
     waitingRelease?.()
     waitingRelease = null
@@ -276,8 +297,9 @@ export function AmountKeypad({
 
   const commit = (k: KeypadKey, x: number, y: number) => {
     rememberPress(x, y)
-    // 閉じる前にテンキーの場所を測っておき、閉じた後の click を受け止める
-    const rect = k.kind === 'done' ? padRef.current?.getBoundingClientRect() : undefined
+    // 閉じる前にテンキーの場所を測っておき、閉じた後の click を受け止める。
+    // 「次へ」でも次の欄が見つからなければ閉じるので覆う（次の欄のテンキーが開けば、そのときに外す）
+    const rect = k.kind === 'done' || k.kind === 'next' ? padRef.current?.getBoundingClientRect() : undefined
     onKey(k)
     if (rect) shieldClosedArea(rect)
   }
@@ -285,7 +307,7 @@ export function AmountKeypad({
   const onDown = (k: KeypadKey) => (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     installGhostGuard()
-    lastKeyPointerDown = performance.now()
+    markKeyPointer()
     // 前の指を離す前に次のキーに触れたら、前のキーをここで入力する（押した順に入るように）。
     // キーから指を外して取り消そうとしている指は入力しない
     let closed: 'done' | 'next' | null = null
@@ -318,6 +340,7 @@ export function AmountKeypad({
     const p = pressed.current.get(e.pointerId)
     if (!p) return
     pressed.current.delete(e.pointerId)
+    markKeyPointer()
     // キーから大きく外れた所で離したら、押すのをやめたとみなす（その後の click でも入力しない）
     if (!onKeyArea(p.el, e.clientX, e.clientY)) {
       rememberPress(e.clientX, e.clientY)
@@ -343,7 +366,7 @@ export function AmountKeypad({
       // 「次へ」の後は同じ場所に次の欄のテンキーが開くので、そのキーに当たっても入力しない。
       // 入力するのは、指で触れずに来た click（読み上げソフトなどからの操作）だけ
       onClick={() => {
-        if (performance.now() - lastKeyPointerDown < POINTER_CLICK_MS) return
+        if (performance.now() - lastKeyPointer < POINTER_CLICK_MS) return
         onKey(k)
       }}
     >
