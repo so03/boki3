@@ -17,15 +17,29 @@ interface KeysPos {
 /** 入力補助を出す側。開いている間は同じ側に出し続ける（読みの幅が変わるたびに跳ねないように） */
 type Side = 'left' | 'above' | 'below'
 
-/** 左に出すとき、入力欄の左端に重なってよい幅（欄の幅に対する割合。金額は右寄せなので左は空いている） */
+/** 左に出すとき、入力欄の左端に重なってよい幅の上限（欄の幅に対する割合） */
 const LEFT_OVERLAP = 0.4
+
+let measureCtx: CanvasRenderingContext2D | null | undefined
+/** 入力欄の左側で、文字が入っていない幅（金額は右寄せなので、ここなら入力補助を重ねても数字を隠さない） */
+function emptyLeftWidth(input: HTMLInputElement, width: number): number {
+  if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d')
+  if (!measureCtx) return 0
+  const cs = getComputedStyle(input)
+  // font の一括指定は font-variant-numeric などがあると空になるので、個別の値から組み立てる
+  measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  const text = measureCtx.measureText(input.value).width
+  const used = text + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0) + 8
+  return Math.max(0, Math.min(width * LEFT_OVERLAP, width - used))
+}
 
 /**
  * 入力補助を置く位置。次の行の入力欄を隠さないよう、同じ行の入力欄の左（科目欄の上）に出す。
  * 左に入りきらないときは入力欄の上、上が画面からはみ出すなら下に出す（下に出すと、次にタップする下の行の欄を隠しやすい）。
- * どちらにも入りきらないときは広い側に出す。どの場合も、入力中の欄そのものは隠さない。
+ * 左には、欄の左側の文字が入っていない部分までは重ねてよい（入力中の数字は隠さない）。
+ * 上にも下にも入りきらないときは広い側に、画面内に収めて出す（ボタンが押せなくならないように）。
  */
-function placeKeys(input: HTMLElement, keys: HTMLElement, locked: Side | null): { pos: KeysPos; side: Side } {
+function placeKeys(input: HTMLInputElement, keys: HTMLElement, locked: Side | null): { pos: KeysPos; side: Side } {
   const r = input.getBoundingClientRect()
   const w = keys.offsetWidth
   const vv = window.visualViewport
@@ -34,28 +48,27 @@ function placeKeys(input: HTMLElement, keys: HTMLElement, locked: Side | null): 
   const clampTop = (t: number) => Math.max(viewTop + GAP, Math.min(t, viewBottom - GAP - KEYS_HEIGHT))
   const leftPos = Math.max(GAP, r.left - GAP - w)
   const fits: Record<Side, boolean> = {
-    left: leftPos + w + GAP - r.left <= r.width * LEFT_OVERLAP,
+    left: leftPos + w + GAP - r.left <= emptyLeftWidth(input, r.width),
     above: r.top - GAP - KEYS_HEIGHT >= viewTop + GAP,
     below: r.bottom + GAP + KEYS_HEIGHT <= viewBottom - GAP,
   }
-  const side: Side =
-    locked && fits[locked]
+  // 左に入るなら左（一度上や下に出ても、数字を消して左に入るようになれば戻す）
+  const side: Side = fits.left
+    ? 'left'
+    : locked && locked !== 'left' && fits[locked]
       ? locked
-      : fits.left
-        ? 'left'
-        : fits.above
-          ? 'above'
-          : fits.below
-            ? 'below'
-            : r.top - viewTop >= viewBottom - r.bottom
-              ? 'above'
-              : 'below'
+      : fits.above
+        ? 'above'
+        : fits.below
+          ? 'below'
+          : r.top - viewTop >= viewBottom - r.bottom
+            ? 'above'
+            : 'below'
   if (side === 'left') return { pos: { top: clampTop(r.top + r.height / 2 - KEYS_HEIGHT / 2), left: leftPos }, side }
   const maxLeft = document.documentElement.clientWidth - GAP - w
   const left = Math.max(GAP, Math.min(r.right - w, maxLeft))
-  // 入りきらなくても欄そのものには重ねない（画面の端で切れるほうを選ぶ）
   const top = side === 'above' ? r.top - GAP - KEYS_HEIGHT : r.bottom + GAP
-  return { pos: { top: fits[side] ? clampTop(top) : top, left }, side }
+  return { pos: { top: clampTop(top), left }, side }
 }
 
 /**
@@ -141,7 +154,7 @@ export function AmountInput({
     let start: { x: number; y: number } | null = null
     const onDown = (e: PointerEvent) => {
       const t = e.target
-      const skip = t instanceof Element && (t === inputRef.current || t.closest('.amount-keys, input, select, textarea'))
+      const skip = t instanceof Element && (t === inputRef.current || t.closest('.amount-keys, select, textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])'))
       start = skip ? null : { x: e.clientX, y: e.clientY }
     }
     const onUp = (e: PointerEvent) => {
