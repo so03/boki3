@@ -14,24 +14,48 @@ interface KeysPos {
   left: number
 }
 
+/** 入力補助を出す側。開いている間は同じ側に出し続ける（読みの幅が変わるたびに跳ねないように） */
+type Side = 'left' | 'above' | 'below'
+
+/** 左に出すとき、入力欄の左端に重なってよい幅（欄の幅に対する割合。金額は右寄せなので左は空いている） */
+const LEFT_OVERLAP = 0.4
+
 /**
  * 入力補助を置く位置。次の行の入力欄を隠さないよう、同じ行の入力欄の左（科目欄の上）に出す。
- * 左に入りきらないときは入力欄の上に出す（下に出すと、次にタップする下の行の欄を隠してしまう）。
- * 上が画面からはみ出すときだけ下に出す。
+ * 左に入りきらないときは入力欄の上、上が画面からはみ出すなら下に出す（下に出すと、次にタップする下の行の欄を隠しやすい）。
+ * どちらにも入りきらないときは広い側に出す。どの場合も、入力中の欄そのものは隠さない。
  */
-function placeKeys(input: HTMLElement, keys: HTMLElement): KeysPos {
+function placeKeys(input: HTMLElement, keys: HTMLElement, locked: Side | null): { pos: KeysPos; side: Side } {
   const r = input.getBoundingClientRect()
   const w = keys.offsetWidth
   const vv = window.visualViewport
   const viewTop = vv ? vv.offsetTop : 0
   const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
   const clampTop = (t: number) => Math.max(viewTop + GAP, Math.min(t, viewBottom - GAP - KEYS_HEIGHT))
-  const leftSide = r.left - GAP - w
-  if (leftSide >= GAP) return { top: clampTop(r.top + r.height / 2 - KEYS_HEIGHT / 2), left: leftSide }
-  const above = r.top - GAP - KEYS_HEIGHT
-  const top = above < viewTop + GAP ? r.bottom + GAP : above
+  const leftPos = Math.max(GAP, r.left - GAP - w)
+  const fits: Record<Side, boolean> = {
+    left: leftPos + w + GAP - r.left <= r.width * LEFT_OVERLAP,
+    above: r.top - GAP - KEYS_HEIGHT >= viewTop + GAP,
+    below: r.bottom + GAP + KEYS_HEIGHT <= viewBottom - GAP,
+  }
+  const side: Side =
+    locked && fits[locked]
+      ? locked
+      : fits.left
+        ? 'left'
+        : fits.above
+          ? 'above'
+          : fits.below
+            ? 'below'
+            : r.top - viewTop >= viewBottom - r.bottom
+              ? 'above'
+              : 'below'
+  if (side === 'left') return { pos: { top: clampTop(r.top + r.height / 2 - KEYS_HEIGHT / 2), left: leftPos }, side }
   const maxLeft = document.documentElement.clientWidth - GAP - w
-  return { top: clampTop(top), left: Math.max(GAP, Math.min(r.right - w, maxLeft)) }
+  const left = Math.max(GAP, Math.min(r.right - w, maxLeft))
+  // 入りきらなくても欄そのものには重ねない（画面の端で切れるほうを選ぶ）
+  const top = side === 'above' ? r.top - GAP - KEYS_HEIGHT : r.bottom + GAP
+  return { pos: { top: fits[side] ? clampTop(top) : top, left }, side }
 }
 
 /**
@@ -75,11 +99,13 @@ export function AmountInput({
     pendingCaret.current = null
   }, [value])
 
+  const side = useRef<Side | null>(null)
   const place = useCallback(() => {
     const input = inputRef.current
     const keys = keysRef.current
     if (!input || !keys) return
-    const next = placeKeys(input, keys)
+    const { pos: next, side: s } = placeKeys(input, keys, side.current)
+    side.current = s
     setPos((p) => (p && p.top === next.top && p.left === next.left ? p : next))
   }, [])
 
@@ -87,6 +113,7 @@ export function AmountInput({
   // 描画前に測って置き直すので、前回の位置が一瞬見えることはない
   useLayoutEffect(() => {
     if (open) place()
+    else side.current = null
   }, [open, value, place])
 
   // 補助は画面に固定して出す（表の横スクロール枠で切れないように）。
@@ -105,6 +132,34 @@ export function AmountInput({
       window.visualViewport?.removeEventListener('scroll', onMove)
     }
   }, [open, place])
+
+  // スマホ：入力欄と入力補助以外（ボタンや余白）をタップしたら入力を終える。
+  // iOS はボタンや余白のタップだけでは入力欄からフォーカスが外れず、キーボードと入力補助が出たままになるため。
+  // スクロールのために指を動かしたときは閉じない。他の入力欄・プルダウンはそのままフォーカスが移るので任せる
+  useEffect(() => {
+    if (!open || !window.matchMedia('(pointer: coarse)').matches) return
+    let start: { x: number; y: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      const t = e.target
+      const skip = t instanceof Element && (t === inputRef.current || t.closest('.amount-keys, input, select, textarea'))
+      start = skip ? null : { x: e.clientX, y: e.clientY }
+    }
+    const onUp = (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) inputRef.current?.blur()
+      start = null
+    }
+    const onCancel = () => {
+      start = null
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('pointerup', onUp, true)
+    document.addEventListener('pointercancel', onCancel, true)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('pointerup', onUp, true)
+      document.removeEventListener('pointercancel', onCancel, true)
+    }
+  }, [open])
 
   const insert = (text: string) => {
     const el = inputRef.current
@@ -130,7 +185,6 @@ export function AmountInput({
         ref={inputRef}
         aria-label={label}
         inputMode="numeric"
-        data-amount=""
         autoComplete="off"
         className={className}
         value={value}
