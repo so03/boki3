@@ -134,16 +134,6 @@ details.review summary { cursor: pointer; }
 .amount-keys button { height: 100%; min-width: 3.2rem; padding: 0 0.5rem; font-size: 16px; font-variant-numeric: tabular-nums; }
 .amount-reading { padding: 0 0.3rem; font-size: 0.9rem; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--accent); font-weight: bold; }
 .amount-reading:empty { display: none; }
-/* スマホ用の金額テンキー（AmountKeypad） */
-.amount-keypad { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 0.4rem 0.4rem calc(0.4rem + env(safe-area-inset-bottom)); background: Canvas; border-top: 1px solid var(--border); box-shadow: 0 -2px 10px rgb(0 0 0 / 0.15); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.keypad-head { display: flex; align-items: center; justify-content: space-between; min-height: 2.2rem; padding: 0 0.2rem 0.3rem; }
-.keypad-head .amount-reading { font-size: 1.1rem; }
-.keypad-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem; max-width: 480px; margin: 0 auto; }
-.amount-keypad button { touch-action: none; height: 3rem; padding: 0; font-size: 1.35rem; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
-.amount-keypad button:active { filter: brightness(0.85); }
-.amount-keypad .keypad-fn { font-size: 1.15rem; }
-.amount-keypad .keypad-next { background: var(--accent); color: #fff; border-color: var(--accent); font-size: 1.05rem; }
-.amount-keypad .keypad-done { margin-left: auto; height: 2.1rem; font-size: 0.95rem; padding: 0 0.9rem; }
 /* 教科書 */
 .row-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
 .topic-list li > button, .row-actions button { white-space: nowrap; flex-shrink: 0; }
@@ -218,7 +208,7 @@ details.review summary { cursor: pointer; }
   .solving .journal-input { margin: 0.5rem 0; }
   .solving .journal-table th { padding: 0.1rem 0.25rem; }
   .solving .journal-table td { padding: 0.15rem 0.25rem; }
-  /* 「解答する」は画面の下に固定する（テンキーを開いている間はテンキーが上に重なる） */
+  /* 「解答する」は画面の下に固定する */
   .answer-bar { position: sticky; bottom: 0; z-index: 1; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); background: Canvas; border-top: 1px solid var(--border); }
   .answer-bar button { width: 100%; padding: 0.55rem; }
   /* 入力欄にフォーカスして画面が送られるとき、固定した「解答する」の下に隠れないようにする */
