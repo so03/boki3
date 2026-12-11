@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { JournalQuestion } from '../../data/journalQuestions'
 import type { JournalInputLine } from '../../lib/journal'
 import { AmountInput } from './AmountInput'
@@ -8,6 +9,8 @@ export interface JournalDraft {
   credit: JournalInputLine[]
 }
 const yen = (n: number) => n.toLocaleString('ja-JP')
+/** 金額欄の読み上げ名。科目を選んだ後に同じ行の金額欄を探すのにも使う */
+const amountLabel = (side: string, i: number) => `${side}金額${i + 1}`
 
 /** 仕訳の入力表（勘定科目プルダウン＋金額）。状態は親が持つ。 */
 export function JournalInputTable({
@@ -21,6 +24,7 @@ export function JournalInputTable({
   onChange: (next: JournalDraft) => void
   disabled?: boolean
 }) {
+  const lastSelectKey = useRef(-Infinity)
   const update = (side: 'debit' | 'credit', i: number, patch: Partial<JournalInputLine>) =>
     onChange({ ...value, [side]: value[side].map((r, j) => (j === i ? { ...r, ...patch } : r)) })
 
@@ -45,7 +49,19 @@ export function JournalInputTable({
                   aria-label={`${label}科目${i + 1}`}
                   value={row.account}
                   disabled={disabled}
-                  onChange={(e) => update(key, i, { account: e.target.value })}
+                  // キー操作（外付けキーボードの矢印・読み上げソフト）で選んでいる途中は、金額欄へ移らない
+                  onKeyDown={() => {
+                    lastSelectKey.current = performance.now()
+                  }}
+                  onChange={(e) => {
+                    update(key, i, { account: e.target.value })
+                    // スマホ：科目を選んだら、同じ行の金額が空ならそこへ移り、数字キーボードを出す。
+                    // iOS はタップなどの操作の中で focus したときだけキーボードを出すので、この中ですぐ focus する
+                    const byKey = performance.now() - lastSelectKey.current < 1000
+                    if (e.target.value && !row.amount && !byKey && window.matchMedia('(pointer: coarse)').matches) {
+                      e.currentTarget.closest('table')?.querySelector<HTMLInputElement>(`input[aria-label="${amountLabel(label, i)}"]`)?.focus()
+                    }
+                  }}
                 >
                   <option value="">—</option>
                   {question.accounts.map((a) => (
@@ -57,7 +73,7 @@ export function JournalInputTable({
               </td>
               <td>
                 <AmountInput
-                  label={`${label}金額${i + 1}`}
+                  label={amountLabel(label, i)}
                   value={row.amount}
                   disabled={disabled}
                   onChange={(v) => update(key, i, { amount: v })}
