@@ -45,7 +45,14 @@ export function JournalInputTable({
                   aria-label={`${label}科目${i + 1}`}
                   value={row.account}
                   disabled={disabled}
-                  onChange={(e) => update(key, i, { account: e.target.value })}
+                  onChange={(e) => {
+                    update(key, i, { account: e.target.value })
+                    // スマホ：科目を選んだら、同じ行の金額が空ならそこへ移り、数字キーボードを出す。
+                    // iOS はタップなどの操作の中で focus したときだけキーボードを出すので、この中ですぐ focus する
+                    if (e.target.value && !row.amount && window.matchMedia('(pointer: coarse)').matches) {
+                      e.currentTarget.closest('tr')?.querySelector<HTMLInputElement>('input[inputmode]')?.focus()
+                    }
+                  }}
                 >
                   <option value="">—</option>
                   {question.accounts.map((a) => (
