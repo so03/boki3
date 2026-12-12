@@ -70,6 +70,11 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .result.ok strong { color: var(--ok); }
 .result.ng { border-color: var(--ng); }
 .result.ng strong { color: var(--ng); }
+/* 解答後の「次の問題へ」の横に出す正誤。スマホで下に固定したときだけ表示する（PC では結果欄の見出しで足りる） */
+.next-bar { margin-top: 0.75rem; }
+.answer-bar-result { display: none; }
+.answer-bar-result.ok { color: var(--ok); }
+.answer-bar-result.ng { color: var(--ng); }
 .settings { display: grid; gap: 0.75rem; max-width: 360px; }
 .settings label { display: grid; gap: 0.2rem; }
 .settings input { font: inherit; padding: 0.3rem; }
@@ -211,6 +216,9 @@ details.review summary { cursor: pointer; }
   /* 「解答する」は画面の下に固定する */
   .answer-bar { position: sticky; bottom: 0; z-index: 1; margin: 0 -1rem; padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); background: Canvas; border-top: 1px solid var(--border); }
   .answer-bar button { width: 100%; padding: 0.55rem; }
+  .answer-bar.next-bar { display: flex; align-items: center; gap: 0.75rem; }
+  .answer-bar.next-bar button { flex: 1; }
+  .answer-bar-result { display: inline; white-space: nowrap; }
   /* 入力欄にフォーカスして画面が送られるとき、固定した「解答する」の下に隠れないようにする */
   html:has(.answer-bar) { scroll-padding-bottom: 4.5rem; }
 }

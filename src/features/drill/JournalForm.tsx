@@ -62,15 +62,24 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
           </div>
         </>
       ) : (
-        <div className={`result ${result ? 'ok' : 'ng'}`}>
-          <strong>{result ? '正解！' : '不正解'}</strong>
-          <JournalAnswerTable question={question} />
-          <p>{question.explanation}</p>
-          <CopyButton getText={() => journalCopyText(question, { draft, correct: result === true })} />
-          <button className="primary" onClick={onNext} autoFocus>
-            {isLast ? '結果を見る' : '次の問題へ'}
-          </button>
-        </div>
+        <>
+          <div className={`result ${result ? 'ok' : 'ng'}`}>
+            <strong>{result ? '正解！' : '不正解'}</strong>
+            <JournalAnswerTable question={question} />
+            <p>{question.explanation}</p>
+            <CopyButton getText={() => journalCopyText(question, { draft, correct: result === true })} />
+          </div>
+          {/* 「解答する」と同じく、スマホでは画面の下に固定してスクロールせずに次へ進めるようにする。
+              正誤も並べて出し、解説を読まなくても結果が分かるようにする */}
+          <div className="answer-bar next-bar">
+            <strong className={`answer-bar-result ${result ? 'ok' : 'ng'}`} aria-hidden="true">
+              {result ? '○ 正解' : '× 不正解'}
+            </strong>
+            <button className="primary" onClick={onNext} autoFocus>
+              {isLast ? '結果を見る' : '次の問題へ'}
+            </button>
+          </div>
+        </>
       )}
     </div>
   )
