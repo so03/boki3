@@ -374,9 +374,11 @@ function Block({ block }: { block: LessonBlock }) {
         </div>
       )
     case 'table': {
-      // 区分の列（「資産」などだけのセル）がある表は、科目名の横には重ねて出さない
-      const hasCategoryCell = block.rows.some((r) => r.some((c) => categoryFromLabel(c) !== undefined))
-      const accountCols = block.head.map((h) => h === '勘定科目' && !hasCategoryCell)
+      // 区分の列（全セルが「資産」などの列）がある表は、科目名の横には重ねて出さない
+      const hasCategoryColumn = block.head.some((_, j) =>
+        block.rows.every((r) => categoryFromLabel(r[j] ?? '') !== undefined),
+      )
+      const accountCols = block.head.map((h) => h === '勘定科目' && !hasCategoryColumn)
       return (
         <div className="table-wrap">
           <table className="ws-table lesson-table">
