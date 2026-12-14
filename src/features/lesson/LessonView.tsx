@@ -9,6 +9,8 @@ import type { DrillRequest } from '../drill/DrillView'
 import { topicStats, type Records } from '../drill/records'
 import { practiceFor } from './practiceFor'
 import { searchLessons, splitQuery } from './search'
+import { accountCategory, categoryFromLabel } from '../../data/accounts'
+import { AccountName, CategoryBadge } from '../account/AccountBadge'
 
 /** 論点ID → 読了をチェックした日 */
 export type LessonsRead = Record<string, ISODate>
@@ -337,6 +339,14 @@ function inline(text: string): ReactNode {
 
 const yen = (n: number) => n.toLocaleString('ja-JP')
 
+/** 表のセル。「資産」などの区分名は色分けのラベルにし、勘定科目の列では科目名に区分のラベルを添える */
+function TableCell({ text, accountColumn }: { text: string; accountColumn: boolean }) {
+  const category = categoryFromLabel(text)
+  if (category) return <CategoryBadge category={category} />
+  if (accountColumn && accountCategory(text)) return <AccountName name={text} />
+  return <>{inline(text)}</>
+}
+
 function Block({ block }: { block: LessonBlock }) {
   switch (block.kind) {
     case 'p':
@@ -363,7 +373,12 @@ function Block({ block }: { block: LessonBlock }) {
           <p>{inline(block.text)}</p>
         </div>
       )
-    case 'table':
+    case 'table': {
+      // 区分の列（全セルが「資産」などの列）がある表は、科目名の横には重ねて出さない
+      const hasCategoryColumn = block.head.some((_, j) =>
+        block.rows.every((r) => categoryFromLabel(r[j] ?? '') !== undefined),
+      )
+      const accountCols = block.head.map((h) => h === '勘定科目' && !hasCategoryColumn)
       return (
         <div className="table-wrap">
           <table className="ws-table lesson-table">
@@ -379,7 +394,9 @@ function Block({ block }: { block: LessonBlock }) {
               {block.rows.map((r, i) => (
                 <tr key={i}>
                   {r.map((c, j) => (
-                    <td key={j}>{inline(c)}</td>
+                    <td key={j}>
+                      <TableCell text={c} accountColumn={accountCols[j]} />
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -387,6 +404,7 @@ function Block({ block }: { block: LessonBlock }) {
           </table>
         </div>
       )
+    }
     case 'entry': {
       const rows = Math.max(block.debit.length, block.credit.length)
       return (
@@ -408,9 +426,9 @@ function Block({ block }: { block: LessonBlock }) {
                   const c = block.credit[i]
                   return (
                     <tr key={i}>
-                      <td>{d?.[0]}</td>
+                      <td>{d && <AccountName name={d[0]} />}</td>
                       <td className="num">{d && yen(d[1])}</td>
-                      <td>{c?.[0]}</td>
+                      <td>{c && <AccountName name={c[0]} />}</td>
                       <td className="num">{c && yen(c[1])}</td>
                     </tr>
                   )

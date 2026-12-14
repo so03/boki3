@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { JournalQuestion } from '../../data/journalQuestions'
 import type { JournalInputLine } from '../../lib/journal'
 import { AmountInput } from './AmountInput'
+import { AccountName } from '../account/AccountBadge'
 
 export const JOURNAL_ROWS = 4
 export interface JournalDraft {
@@ -103,9 +104,9 @@ export function JournalAnswerTable({ question }: { question: JournalQuestion }) 
       <tbody>
         {Array.from({ length: Math.max(debit.length, credit.length) }, (_, i) => (
           <tr key={i}>
-            <td>{debit[i]?.account}</td>
+            <td>{debit[i] && <AccountName name={debit[i].account} />}</td>
             <td className="num">{debit[i] && yen(debit[i].amount)}</td>
-            <td>{credit[i]?.account}</td>
+            <td>{credit[i] && <AccountName name={credit[i].account} />}</td>
             <td className="num">{credit[i] && yen(credit[i].amount)}</td>
           </tr>
         ))}

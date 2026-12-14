@@ -239,3 +239,31 @@ details.review summary { cursor: pointer; }
 .log-day.today { background: var(--subtle); border-radius: 6px; padding: 0.6rem; }
 .log-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .log-events { margin: 0; padding-left: 1.2rem; }
+/* 勘定科目の区分ラベル（src/features/account/AccountBadge.tsx）。文字色と薄い背景でコントラスト4.5以上 */
+.cat-asset { --cat: #1a5fb4; }
+.cat-liability { --cat: #b42318; }
+.cat-equity { --cat: #15703f; }
+.cat-revenue { --cat: #8f5400; }
+.cat-expense { --cat: #7339ac; }
+@media (prefers-color-scheme: dark) {
+  .cat-asset { --cat: #8ab4f8; }
+  .cat-liability { --cat: #ff9b8f; }
+  .cat-equity { --cat: #6fd49a; }
+  .cat-revenue { --cat: #f2b84b; }
+  .cat-expense { --cat: #c9a2ff; }
+}
+.cat-badge {
+  display: inline-block;
+  color: var(--cat);
+  background: color-mix(in srgb, var(--cat) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat) 45%, transparent);
+  border-radius: 999px;
+  padding: 0 0.45em;
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+/* 資産のマイナス（評価勘定）は点線で区別する */
+.cat-badge.contra { border-style: dashed; background: none; }
