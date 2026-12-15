@@ -7,6 +7,7 @@ import { gradeWorksheet, isWorksheetTouched, type WorksheetAnswers, type Workshe
 import { formatShort, today } from '../../lib/date'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from '../drill/JournalInput'
 import { emptyDraft, isDraftCorrect, isDraftTouched } from '../drill/journalDraft'
+import { DuplicateNote } from '../drill/JournalForm'
 import { recordAnswer, type Records } from '../drill/records'
 import { loadMockResult, saveMockResult } from '../drill/session'
 import { journalQuestions } from '../../data/journalQuestions'
@@ -406,6 +407,7 @@ function MockResult({
           <summary>
             ({i + 1}) {graded.journal[i] ? '○' : '×'} {q.text}
           </summary>
+          {!graded.journal[i] && <DuplicateNote draft={graded.drafts[i]} />}
           <JournalAnswerTable question={q} />
           <p className="small">{q.explanation}</p>
           <CopyButton getText={() => journalCopyText(q, { draft: graded.drafts[i], correct: graded.journal[i] })} />

@@ -47,7 +47,7 @@ export function toLines(inputs: JournalInputLine[]): JournalLine[] {
     .map((l) => ({ account: l.account, amount: parseAmount(l.amount) }))
 }
 
-/** 同じ側の同じ科目は合算する（行の分け方・順序は問わない）。 */
+/** 科目ごとの金額にまとめる（行の順序は問わない）。 */
 function sumByAccount(lines: JournalLine[]): Map<string, number> {
   const map = new Map<string, number>()
   for (const l of lines) map.set(l.account, (map.get(l.account) ?? 0) + l.amount)
@@ -64,11 +64,44 @@ function sameSide(a: JournalLine[], b: JournalLine[]): boolean {
   return true
 }
 
+/** 同じ側で2行以上に書いた科目（出てきた順・重複なし） */
+function repeatedAccounts(lines: JournalLine[]): string[] {
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
+  for (const l of lines) {
+    if (seen.has(l.account)) repeated.add(l.account)
+    seen.add(l.account)
+  }
+  return [...repeated]
+}
+
+/**
+ * 借方・貸方それぞれで、同じ勘定科目を2行以上に分けて書いた科目。
+ * 本試験（CBT）では同じ科目は借方・貸方それぞれ1回しか使えず、分けて書くと合計が合っていても不正解になる。
+ */
+export function duplicateAccounts(entry: JournalEntry): { debit: string[]; credit: string[] } {
+  return { debit: repeatedAccounts(entry.debit), credit: repeatedAccounts(entry.credit) }
+}
+
+/** 重複行があるときに見せる不正解の理由（なければ null） */
+export function duplicateAccountsNote(entry: JournalEntry): string | null {
+  const { debit, credit } = duplicateAccounts(entry)
+  const parts = [
+    ...debit.map((a) => `借方の「${a}」`),
+    ...credit.map((a) => `貸方の「${a}」`),
+  ]
+  if (parts.length === 0) return null
+  return `${parts.join('、')}を2行以上に分けて書いています。本試験では同じ勘定科目は借方・貸方それぞれ1回しか使えないため、合計金額が合っていても不正解になります。同じ科目は1行にまとめましょう。`
+}
+
 /**
  * 解答の仕訳が正解と一致するか。
  * 借方・貸方それぞれで、科目ごとの金額が一致すれば正解（行の順序は問わない）。
+ * 本試験と同じく、同じ側に同じ科目を2行以上書いた解答は不正解にする。
  */
 export function isCorrectEntry(answer: JournalEntry, expected: JournalEntry): boolean {
+  const dup = duplicateAccounts(answer)
+  if (dup.debit.length > 0 || dup.credit.length > 0) return false
   return sameSide(answer.debit, expected.debit) && sameSide(answer.credit, expected.credit)
 }
 

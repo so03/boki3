@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryInputError, formatAmountInput, insertAtSelection, toggleDeduction, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
+import { duplicateAccounts, duplicateAccountsNote, entryInputError, formatAmountInput, insertAtSelection, toggleDeduction, isCorrectEntry, parseAmount, readAmountJa, toLines } from './journal'
 
 const expected = {
   debit: [
@@ -86,7 +86,7 @@ describe('isCorrectEntry', () => {
     }
     expect(isCorrectEntry(answer, expected)).toBe(true)
   })
-  it('同じ科目を分けて書いても合算で判定', () => {
+  it('同じ側に同じ科目を分けて書くと、合計が合っていても不正解（本試験と同じ）', () => {
     const answer = {
       debit: expected.debit,
       credit: [
@@ -94,7 +94,20 @@ describe('isCorrectEntry', () => {
         { account: '当座預金', amount: 500 },
       ],
     }
-    expect(isCorrectEntry(answer, expected)).toBe(true)
+    expect(isCorrectEntry(answer, expected)).toBe(false)
+    expect(duplicateAccounts(answer)).toEqual({ debit: [], credit: ['当座預金'] })
+    expect(duplicateAccountsNote(answer)).toMatch('貸方の「当座預金」を2行以上に分けて')
+  })
+  it('借方と貸方に同じ科目が1回ずつなら重複ではない', () => {
+    const entry = { debit: [{ account: '現金', amount: 100 }], credit: [{ account: '現金', amount: 100 }] }
+    expect(duplicateAccounts(entry)).toEqual({ debit: [], credit: [] })
+    expect(duplicateAccountsNote(entry)).toBeNull()
+  })
+  it('両側の重複をまとめて理由に出す', () => {
+    const line = (account: string) => ({ account, amount: 1 })
+    const entry = { debit: [line('仕入'), line('仕入'), line('仕入')], credit: [line('買掛金'), line('現金'), line('買掛金')] }
+    expect(duplicateAccounts(entry)).toEqual({ debit: ['仕入'], credit: ['買掛金'] })
+    expect(duplicateAccountsNote(entry)).toMatch(/^借方の「仕入」、貸方の「買掛金」を/)
   })
   it('科目・金額・借貸の誤りは不正解', () => {
     expect(isCorrectEntry({ ...expected, credit: [{ account: '現金', amount: 6500 }] }, expected)).toBe(false)
