@@ -7,6 +7,7 @@ import { gradeWorksheet, isWorksheetTouched, type WorksheetAnswers, type Workshe
 import { formatShort, today } from '../../lib/date'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from '../drill/JournalInput'
 import { emptyDraft, isDraftCorrect, isDraftTouched } from '../drill/journalDraft'
+import { DuplicateNote } from '../drill/JournalForm'
 import { recordAnswer, type Records } from '../drill/records'
 import { loadMockResult, saveMockResult } from '../drill/session'
 import { journalQuestions } from '../../data/journalQuestions'
@@ -90,7 +91,12 @@ function restoreGraded(session: string | undefined): { exam: MockExam; graded: G
   try {
     return {
       exam,
-      graded: { ...grade(exam, drafts as JournalDraft[], wsAnswers as Record<string, WorksheetAnswers>), record },
+      graded: {
+        ...grade(exam, drafts as JournalDraft[], wsAnswers as Record<string, WorksheetAnswers>),
+        // 第1問の正誤は受験時の記録に合わせる。採点のきまりが変わっても、点数・合否と○×が食い違わないようにする
+        journal: exam.part1.map((q) => !record.wrongJournalIds.includes(q.id)),
+        record,
+      },
     }
   } catch {
     return null
@@ -406,6 +412,7 @@ function MockResult({
           <summary>
             ({i + 1}) {graded.journal[i] ? '○' : '×'} {q.text}
           </summary>
+          {!graded.journal[i] && <DuplicateNote question={q} draft={graded.drafts[i]} />}
           <JournalAnswerTable question={q} />
           <p className="small">{q.explanation}</p>
           <CopyButton getText={() => journalCopyText(q, { draft: graded.drafts[i], correct: graded.journal[i] })} />

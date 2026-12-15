@@ -1,5 +1,5 @@
 import type { JournalQuestion } from '../../data/journalQuestions'
-import { entryInputError, isCorrectEntry, toLines } from '../../lib/journal'
+import { duplicateAccountsNote, entryInputError, isCorrectEntry, toLines } from '../../lib/journal'
 import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
 
 export function emptyDraft(): JournalDraft {
@@ -14,6 +14,11 @@ export function isDraftTouched(draft: JournalDraft): boolean {
 
 export function isDraftCorrect(question: JournalQuestion, draft: JournalDraft): boolean {
   return isCorrectEntry({ debit: toLines(draft.debit), credit: toLines(draft.credit) }, question.answer)
+}
+
+/** 同じ側に同じ科目を2行以上書いて不正解になったときの理由（なければ null） */
+export function draftDuplicateNote(question: JournalQuestion, draft: JournalDraft): string | null {
+  return duplicateAccountsNote({ debit: toLines(draft.debit), credit: toLines(draft.credit) }, question.answer)
 }
 
 /**

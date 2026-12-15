@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { JournalQuestion } from '../../data/journalQuestions'
 import { JournalAnswerTable, JournalInputTable, type JournalDraft } from './JournalInput'
-import { draftInputError, emptyDraft, isDraftCorrect } from './journalDraft'
+import { draftDuplicateNote, draftInputError, emptyDraft, isDraftCorrect } from './journalDraft'
 import { CopyButton } from '../copy/CopyButton'
 import { journalCopyText } from '../../lib/copyText'
 
@@ -65,6 +65,7 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
         <>
           <div className={`result ${result ? 'ok' : 'ng'}`}>
             <strong>{result ? '正解！' : '不正解'}</strong>
+            {!result && <DuplicateNote question={question} draft={draft} />}
             <JournalAnswerTable question={question} />
             <p>{question.explanation}</p>
             <CopyButton getText={() => journalCopyText(question, { draft, correct: result === true })} />
@@ -83,4 +84,10 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
       )}
     </div>
   )
+}
+
+/** 同じ側に同じ科目を2行以上書いて不正解になったとき、その理由を出す */
+export function DuplicateNote({ question, draft }: { question: JournalQuestion; draft: JournalDraft }) {
+  const note = draftDuplicateNote(question, draft)
+  return note ? <p className="duplicate-note">{note}</p> : null
 }
