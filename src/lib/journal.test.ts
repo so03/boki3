@@ -97,6 +97,10 @@ describe('isCorrectEntry', () => {
     expect(isCorrectEntry(answer, expected)).toBe(false)
     expect(duplicateAccounts(answer)).toEqual({ debit: [], credit: ['当座預金'] })
     expect(duplicateAccountsNote(answer)).toMatch('貸方の「当座預金」を2行以上に分けて')
+    expect(duplicateAccountsNote(answer, expected)).toMatch('1行にまとめれば正解でした')
+    // まとめても金額が違うときは「正解でした」と言わない
+    const wrong = { ...answer, credit: [answer.credit[0], { account: '当座預金', amount: 400 }] }
+    expect(duplicateAccountsNote(wrong, expected)).not.toMatch('正解でした')
   })
   it('借方と貸方に同じ科目が1回ずつなら重複ではない', () => {
     const entry = { debit: [{ account: '現金', amount: 100 }], credit: [{ account: '現金', amount: 100 }] }

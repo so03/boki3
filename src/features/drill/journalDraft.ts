@@ -17,8 +17,8 @@ export function isDraftCorrect(question: JournalQuestion, draft: JournalDraft): 
 }
 
 /** 同じ側に同じ科目を2行以上書いて不正解になったときの理由（なければ null） */
-export function draftDuplicateNote(draft: JournalDraft): string | null {
-  return duplicateAccountsNote({ debit: toLines(draft.debit), credit: toLines(draft.credit) })
+export function draftDuplicateNote(question: JournalQuestion, draft: JournalDraft): string | null {
+  return duplicateAccountsNote({ debit: toLines(draft.debit), credit: toLines(draft.credit) }, question.answer)
 }
 
 /**

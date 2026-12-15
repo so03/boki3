@@ -65,7 +65,7 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
         <>
           <div className={`result ${result ? 'ok' : 'ng'}`}>
             <strong>{result ? '正解！' : '不正解'}</strong>
-            {!result && <DuplicateNote draft={draft} />}
+            {!result && <DuplicateNote question={question} draft={draft} />}
             <JournalAnswerTable question={question} />
             <p>{question.explanation}</p>
             <CopyButton getText={() => journalCopyText(question, { draft, correct: result === true })} />
@@ -87,7 +87,7 @@ export function JournalForm({ question, onAnswered, onNext, isLast, initialDraft
 }
 
 /** 同じ側に同じ科目を2行以上書いて不正解になったとき、その理由を出す */
-export function DuplicateNote({ draft }: { draft: JournalDraft }) {
-  const note = draftDuplicateNote(draft)
+export function DuplicateNote({ question, draft }: { question: JournalQuestion; draft: JournalDraft }) {
+  const note = draftDuplicateNote(question, draft)
   return note ? <p className="duplicate-note">{note}</p> : null
 }

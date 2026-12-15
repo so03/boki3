@@ -83,15 +83,24 @@ export function duplicateAccounts(entry: JournalEntry): { debit: string[]; credi
   return { debit: repeatedAccounts(entry.debit), credit: repeatedAccounts(entry.credit) }
 }
 
-/** 重複行があるときに見せる不正解の理由（なければ null） */
-export function duplicateAccountsNote(entry: JournalEntry): string | null {
+/**
+ * 重複行があるときに見せる不正解の理由（なければ null）。
+ * expected を渡すと、1行にまとめれば正解だったかどうかで言い方を変える。
+ */
+export function duplicateAccountsNote(entry: JournalEntry, expected?: JournalEntry): string | null {
   const { debit, credit } = duplicateAccounts(entry)
-  const parts = [
-    ...debit.map((a) => `借方の「${a}」`),
-    ...credit.map((a) => `貸方の「${a}」`),
-  ]
+  const parts = [...debit.map((a) => `借方の「${a}」`), ...credit.map((a) => `貸方の「${a}」`)]
   if (parts.length === 0) return null
-  return `${parts.join('、')}を2行以上に分けて書いています。本試験では同じ勘定科目は借方・貸方それぞれ1回しか使えないため、合計金額が合っていても不正解になります。同じ科目は1行にまとめましょう。`
+  const rule = '本試験では、同じ勘定科目は借方・貸方それぞれで1回しか使えません。'
+  if (expected && matchesWhenMerged(entry, expected)) {
+    return `${parts.join('、')}を2行以上に分けて書いたため不正解です。1行にまとめれば正解でしたが、${rule}同じ科目は1行にまとめて書きましょう。`
+  }
+  return `${parts.join('、')}を2行以上に分けて書いています。${rule}同じ科目は1行にまとめて書きましょう。`
+}
+
+/** 同じ側の同じ科目を合算すれば正解と一致するか（重複行の有無は見ない） */
+function matchesWhenMerged(answer: JournalEntry, expected: JournalEntry): boolean {
+  return sameSide(answer.debit, expected.debit) && sameSide(answer.credit, expected.credit)
 }
 
 /**
@@ -102,7 +111,7 @@ export function duplicateAccountsNote(entry: JournalEntry): string | null {
 export function isCorrectEntry(answer: JournalEntry, expected: JournalEntry): boolean {
   const dup = duplicateAccounts(answer)
   if (dup.debit.length > 0 || dup.credit.length > 0) return false
-  return sameSide(answer.debit, expected.debit) && sameSide(answer.credit, expected.credit)
+  return matchesWhenMerged(answer, expected)
 }
 
 export function sideTotal(lines: JournalLine[]): number {
