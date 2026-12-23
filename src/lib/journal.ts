@@ -99,7 +99,7 @@ export function duplicateAccountsNote(entry: JournalEntry, expected?: JournalEnt
 }
 
 /** 同じ側の同じ科目を合算すれば正解と一致するか（重複行の有無は見ない） */
-function matchesWhenMerged(answer: JournalEntry, expected: JournalEntry): boolean {
+export function matchesWhenMerged(answer: JournalEntry, expected: JournalEntry): boolean {
   return sameSide(answer.debit, expected.debit) && sameSide(answer.credit, expected.credit)
 }
 

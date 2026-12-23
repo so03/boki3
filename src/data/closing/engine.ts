@@ -3,7 +3,7 @@
  * 解答の金額はすべてここで計算するので、手計算の誤りが入らない。
  */
 import type { JournalEntry } from '../../lib/journal'
-import type { BlankCell, Block, Cell, Worksheet } from '../../lib/worksheet'
+import type { BlankCell, Block, Cell, ClosingInfo, Worksheet } from '../../lib/worksheet'
 
 export type AccountKind = 'asset' | 'contra' | 'liability' | 'equity' | 'revenue' | 'expense'
 
@@ -134,6 +134,19 @@ function explanation(ds: ClosingDataset, r: ClosingResult): string[] {
 }
 
 const num = (id: string, answer: number, group?: string): BlankCell => ({ id, kind: 'number', answer, group })
+/** 決算整理後残高がそのまま答えになる欄 */
+const fromBalance = (id: string, answer: number, source: string): BlankCell => ({ id, kind: 'number', answer, source })
+const calculated = (id: string, answer: number, calc: 'total' | 'netIncome'): BlankCell => ({ id, kind: 'number', answer, calc })
+
+function closingInfo(form: ClosingInfo['form'], ds: ClosingDataset, r: ClosingResult): ClosingInfo {
+  return {
+    form,
+    preTB: ds.preTB,
+    adjustments: ds.adjustments,
+    accounts: [...r.accounts].sort((a, b) => orderOf(a) - orderOf(b)),
+  }
+}
+
 /** 控除額の欄（「△8,000」「-8000」と書いても正解にする） */
 const deduction = (id: string, answer: number): BlankCell => ({ id, kind: 'number', answer, deduction: true })
 
@@ -151,11 +164,11 @@ export function buildAdjustedTB(ds: ClosingDataset, meta: Meta): Worksheet {
   const accounts = r.accounts.filter((a) => r.balance.get(a) !== 0).sort((a, b) => orderOf(a) - orderOf(b))
   const rows: Cell[][] = accounts.map((a) => {
     const v = r.balance.get(a)!
-    const cell: Cell = pre.get(a) === v ? Math.abs(v) : num(`atb-${a}`, Math.abs(v))
+    const cell: Cell = pre.get(a) === v ? Math.abs(v) : fromBalance(`atb-${a}`, Math.abs(v), a)
     return v > 0 ? [cell, a, null] : [null, a, cell]
   })
   const total = accounts.reduce((s, a) => s + Math.max(0, r.balance.get(a)!), 0)
-  rows.push([num('atb-合計借', total), '合計', num('atb-合計貸', total)])
+  rows.push([calculated('atb-合計借', total, 'total'), '合計', calculated('atb-合計貸', total, 'total')])
   return {
     id: meta.id,
     part: '第3問',
@@ -168,9 +181,10 @@ export function buildAdjustedTB(ds: ClosingDataset, meta: Meta): Worksheet {
       adjustmentsBlock(ds),
       { type: 'table', caption: `決算整理後残高試算表（${ds.closingDate}）`, header: ['借方', '勘定科目', '貸方'], rows },
       { type: 'text', text: '当期純利益の金額を答えなさい。' },
-      { type: 'table', header: ['項目', '金額'], rows: [['当期純利益', num('atb-純利益', r.netIncome)]] },
+      { type: 'table', header: ['項目', '金額'], rows: [['当期純利益', calculated('atb-純利益', r.netIncome, 'netIncome')]] },
     ],
     explanation: explanation(ds, r),
+    closing: closingInfo('adjustedTB', ds, r),
   }
 }
 
@@ -258,6 +272,7 @@ export function buildWorksheet8(ds: ClosingDataset, meta: Meta): Worksheet {
       },
     ],
     explanation: explanation(ds, r),
+    closing: closingInfo('worksheet8', ds, r),
   }
 }
 
@@ -315,16 +330,18 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
   const revenues = live.filter((a) => kindOf(a) === 'revenue')
   const plCell = (a: string): Cell => {
     const v = Math.abs(r.balance.get(a)!)
-    return changed(a) ? num(`pl-${a}`, v) : v
+    if (!changed(a)) return v
+    // 表示科目が勘定科目と違うもの（売上原価・売上高）は、読み替えも問われるので残高を示さない
+    return PL_NAME[a] ? num(`pl-${a}`, v) : fromBalance(`pl-${a}`, v, a)
   }
   const left: [Cell, Cell][] = expenses.map((a) => [PL_NAME[a] ?? a, plCell(a)])
-  left.push(['当期純利益', num('pl-純利益', r.netIncome)])
+  left.push(['当期純利益', calculated('pl-純利益', r.netIncome, 'netIncome')])
   const right: [Cell, Cell][] = revenues.map((a) => [PL_NAME[a] ?? a, plCell(a)])
   const plRows: Cell[][] = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [
     ...(left[i] ?? [null, null]),
     ...(right[i] ?? [null, null]),
   ])
-  plRows.push([null, num('pl-合計借', r.revenue), null, num('pl-合計貸', r.revenue)])
+  plRows.push([null, calculated('pl-合計借', r.revenue, 'total'), null, calculated('pl-合計貸', r.revenue, 'total')])
 
   // 貸借対照表
   const assets: [Cell, Cell][] = []
@@ -352,7 +369,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
       assets.push([`${a}　${yen(v)}　${contra === '貸倒引当金' ? '貸倒引当金' : '減価償却累計額'} △`, deduction(`bs-${contra}`, cv)])
       assets.push([`（${a}の純額）`, num(`bs-${a}純額`, v - cv)])
     } else {
-      assets.push([a, changed(a) ? num(`bs-${a}`, v) : v])
+      assets.push([a, changed(a) ? fromBalance(`bs-${a}`, v, a) : v])
     }
   }
   const liabEq: [Cell, Cell][] = []
@@ -371,7 +388,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
     } else if (a === '繰越利益剰余金') {
       liabEq.push([a, num('bs-繰越利益剰余金', v + r.netIncome)])
     } else {
-      liabEq.push([a, changed(a) ? num(`bs-${a}`, v) : v])
+      liabEq.push([a, changed(a) ? fromBalance(`bs-${a}`, v, a) : v])
     }
   }
   const assetTotal = live
@@ -381,7 +398,7 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
     ...(assets[i] ?? [null, null]),
     ...(liabEq[i] ?? [null, null]),
   ])
-  bsRows.push(['合計', num('bs-資産合計', assetTotal), '合計', num('bs-負債純資産合計', assetTotal)])
+  bsRows.push(['合計', calculated('bs-資産合計', assetTotal, 'total'), '合計', calculated('bs-負債純資産合計', assetTotal, 'total')])
 
   return {
     id: meta.id,
@@ -404,5 +421,6 @@ export function buildStatements(ds: ClosingDataset, meta: Meta): Worksheet {
       '当座借越は貸借対照表では「借入金」に含めて表示する。',
       ...explanation(ds, r),
     ],
+    closing: closingInfo('statements', ds, r),
   }
 }

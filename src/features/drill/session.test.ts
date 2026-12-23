@@ -181,3 +181,15 @@ describe('演習の進み具合の保存', () => {
     expect(loadWorksheetDraft(ws)).toBeNull()
   })
 })
+
+describe('第3問の整理仕訳のメモ', () => {
+  it('メモだけでも保存・復元し、第3問以外では無視する', () => {
+    const q3 = worksheets.find((w) => w.closing)!
+    const q2 = worksheets.find((w) => !w.closing)!
+    const memo = { 'memo:0:debit:0:account': '通信費' }
+    saveWorksheetDraft(q3.id, memo)
+    saveWorksheetDraft(q2.id, memo)
+    expect(loadWorksheetDraft(q3)).toEqual(memo)
+    expect(loadWorksheetDraft(q2)).toBeNull()
+  })
+})

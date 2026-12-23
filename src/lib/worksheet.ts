@@ -1,4 +1,4 @@
-import { parseAmount } from './journal'
+import { parseAmount, type JournalEntry } from './journal'
 
 /** 解答欄（表のセルや文中の空欄） */
 export type BlankCell =
@@ -9,6 +9,10 @@ export type BlankCell =
       group?: string
       /** 控除額の欄。先頭の「△」「-」を付けて書いても正解にする（それ以外の欄では付けると不正解） */
       deduction?: boolean
+      /** 決算整理後残高がそのまま答えになる勘定科目（スマホの入力補助で使う） */
+      source?: string
+      /** 計算で求める欄（スマホの入力補助で使う） */
+      calc?: 'total' | 'netIncome'
     }
   | { id: string; kind: 'choice'; answer: string; options: string[]; group?: string }
   | { id: string; kind: 'check'; answer: boolean; group?: string }
@@ -21,6 +25,17 @@ export type Block =
   | { type: 'table'; caption?: string; header: string[]; rows: Cell[][] }
   | { type: 'cloze'; parts: (string | BlankCell)[] }
 
+/** 第3問の資料。スマホ用の画面（ClosingMobile）で、整理仕訳のメモと残高の計算に使う */
+export interface ClosingInfo {
+  /** 後T/B・精算表・財務諸表 */
+  form: 'adjustedTB' | 'worksheet8' | 'statements'
+  /** 決算整理前残高 [勘定科目, 借方残高, 貸方残高] */
+  preTB: [string, number | null, number | null][]
+  adjustments: { text: string; entry: JournalEntry; note: string }[]
+  /** 整理仕訳のメモで選べる勘定科目 */
+  accounts: string[]
+}
+
 /** 第2問・第3問形式の問題（資料と解答欄からなる） */
 export interface Worksheet {
   id: string
@@ -30,13 +45,36 @@ export interface Worksheet {
   maxScore: number
   blocks: Block[]
   explanation: string[]
+  closing?: ClosingInfo
 }
 
 export type WorksheetAnswers = Record<string, string | boolean>
 
-/** 1か所でも記入（チェック）したか */
+/** 整理仕訳のメモ（採点しない下書き）を解答と一緒に持つときのキーの接頭辞 */
+export const MEMO_PREFIX = 'memo:'
+
+/** 解答欄に1か所でも記入（チェック）したか。整理仕訳のメモだけなら false */
 export function isWorksheetTouched(answers: WorksheetAnswers | undefined): boolean {
-  return Object.values(answers ?? {}).some((v) => (typeof v === 'string' ? v.trim() !== '' : v))
+  return Object.entries(answers ?? {}).some(([id, v]) => !id.startsWith(MEMO_PREFIX) && isFilled(v))
+}
+
+function isFilled(v: string | boolean | undefined): boolean {
+  return typeof v === 'string' ? v.trim() !== '' : v === true
+}
+
+/** 解答欄かメモのどちらかに記入があるか（入力途中として保存するかどうか） */
+export function hasWorksheetInput(answers: WorksheetAnswers): boolean {
+  return Object.values(answers).some(isFilled)
+}
+
+/** まだ何も記入していない採点単位（精算表は1行、それ以外は1欄）の数 */
+export function countUnfilled(ws: Worksheet, answers: WorksheetAnswers): number {
+  const units = new Map<string, boolean>()
+  for (const b of collectBlanks(ws)) {
+    const key = b.group ?? b.id
+    units.set(key, (units.get(key) ?? false) || isFilled(answers[b.id]))
+  }
+  return [...units.values()].filter((filled) => !filled).length
 }
 
 export function isBlank(cell: unknown): cell is BlankCell {

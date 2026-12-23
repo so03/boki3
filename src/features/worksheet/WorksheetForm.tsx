@@ -1,9 +1,12 @@
-import { useState } from 'react'
-import { AmountInput } from '../drill/AmountInput'
+import { useState, type ReactNode } from 'react'
+import { useIsPhone } from '../../lib/useIsPhone'
+import { BlankField } from './BlankField'
+import { ClosingMobile } from './ClosingMobile'
 import { CopyButton } from '../copy/CopyButton'
 import { worksheetCopyText } from '../../lib/copyText'
 import { clearWorksheetDraft, loadWorksheetDraft, saveWorksheetDraft } from '../drill/session'
 import {
+  countUnfilled,
   gradeWorksheet,
   isBlank,
   type BlankCell,
@@ -21,66 +24,29 @@ interface BodyProps {
   onChange: (id: string, value: string | boolean) => void
   /** 採点後なら正誤を表示し、入力を無効にする */
   result?: WorksheetResult | null
+  /** 解答欄の後ろに置くボタン（採点する） */
+  footer?: ReactNode
 }
 
 /** 資料と解答欄の表示（状態は親が持つ） */
-export function WorksheetBody({ worksheet, answers, onChange: set, result = null }: BodyProps) {
-  const renderBlank = (b: BlankCell) => {
-    const state = result ? (result.blankResults[b.id] ? 'ok' : 'ng') : ''
-    const correction =
-      result && !result.blankResults[b.id] ? (
-        <span className="correction">
-          {b.kind === 'number' ? (b.answer === 0 ? '（空欄）' : `${b.deduction ? '△' : ''}${yen(b.answer)}`) : b.kind === 'choice' ? b.answer : b.answer ? '✓' : '—'}
-        </span>
-      ) : null
-    switch (b.kind) {
-      case 'number':
-        return (
-          <span className={`blank ${state}`}>
-            <AmountInput
-              deduction={b.deduction}
-              label={b.id}
-              disabled={!!result}
-              value={(answers[b.id] as string) ?? ''}
-              onChange={(v) => set(b.id, v)}
-            />
-            {correction}
-          </span>
-        )
-      case 'choice':
-        return (
-          <span className={`blank ${state}`}>
-            <select
-              aria-label={b.id}
-              disabled={!!result}
-              value={(answers[b.id] as string) ?? ''}
-              onChange={(e) => set(b.id, e.target.value)}
-            >
-              <option value="">—</option>
-              {b.options.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-            {correction}
-          </span>
-        )
-      case 'check':
-        return (
-          <span className={`blank ${state}`}>
-            <input
-              type="checkbox"
-              aria-label={b.id}
-              disabled={!!result}
-              checked={answers[b.id] === true}
-              onChange={(e) => set(b.id, e.target.checked)}
-            />
-            {correction}
-          </span>
-        )
-    }
+export function WorksheetBody({ worksheet, answers, onChange: set, result = null, footer }: BodyProps) {
+  const phone = useIsPhone()
+  const [asTable, setAsTable] = useState(false)
+  if (phone && worksheet.closing && !asTable) {
+    return (
+      <ClosingMobile
+        worksheet={worksheet}
+        closing={worksheet.closing}
+        answers={answers}
+        onChange={set}
+        result={result}
+        footer={footer}
+        onShowTable={() => setAsTable(true)}
+      />
+    )
   }
+
+  const renderBlank = (b: BlankCell) => <BlankField blank={b} value={answers[b.id]} onChange={(v) => set(b.id, v)} result={result} />
 
   const renderCell = (c: Cell) => {
     if (isBlank(c)) return renderBlank(c)
@@ -142,6 +108,14 @@ export function WorksheetBody({ worksheet, answers, onChange: set, result = null
             )
         }
       })}
+      {footer}
+      {phone && worksheet.closing && (
+        <p className="small">
+          <button className="link" onClick={() => setAsTable(false)}>
+            スマホ用の画面に戻す
+          </button>
+        </p>
+      )}
     </div>
   )
 }
@@ -159,8 +133,56 @@ interface Props {
 export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る', keepDraft = false }: Props) {
   const [answers, setAnswers] = useState<WorksheetAnswers>(() => (keepDraft && loadWorksheetDraft(worksheet)) || {})
   const [result, setResult] = useState<WorksheetResult | null>(null)
+  // スマホ用の第3問は解答欄が縦に長いので、採点結果を上に出す
+  const resultFirst = useIsPhone() && !!worksheet.closing
+
+  const grade = () => {
+    if (resultFirst) {
+      // 採点ボタンがいつも画面の下にあるので、解き終わる前に押してしまったときに戻れるようにする
+      const rest = countUnfilled(worksheet, answers)
+      const unit = worksheet.closing?.form === 'worksheet8' ? '行' : 'か所'
+      if (rest > 0 && !window.confirm(`未記入が ${rest}${unit}あります。採点しますか？`)) return
+    }
+    const r = gradeWorksheet(worksheet, answers)
+    setResult(r)
+    if (keepDraft) clearWorksheetDraft(worksheet.id)
+    onGraded(r)
+    if (resultFirst) window.scrollTo(0, 0)
+  }
+
+  const explanation = (
+    <ul className="ws-list">
+      {worksheet.explanation.map((e) => (
+        <li key={e}>{e}</li>
+      ))}
+    </ul>
+  )
+  const resultBox = result && (
+    <div className={`result ${result.score === worksheet.maxScore ? 'ok' : 'ng'}`}>
+      <strong>
+        {result.score} / {worksheet.maxScore} 点
+      </strong>
+      <span className="muted small">
+        （正解 {result.correctUnits} / {result.totalUnits}）
+      </span>
+      {resultFirst ? (
+        <details>
+          <summary>解説をまとめて見る</summary>
+          {explanation}
+        </details>
+      ) : (
+        explanation
+      )}
+      <CopyButton getText={() => worksheetCopyText(worksheet, answers, result.score)} />
+      <button className="primary" onClick={onDone}>
+        {doneLabel}
+      </button>
+    </div>
+  )
+
   return (
     <div>
+      {resultFirst && resultBox}
       <WorksheetBody
         worksheet={worksheet}
         answers={answers}
@@ -172,38 +194,15 @@ export function WorksheetForm({ worksheet, onGraded, onDone, doneLabel = '戻る
             return next
           })
         }
+        footer={
+          !result && (
+            <button className="primary" onClick={grade}>
+              採点する
+            </button>
+          )
+        }
       />
-      {!result ? (
-        <button
-          className="primary"
-          onClick={() => {
-            const r = gradeWorksheet(worksheet, answers)
-            setResult(r)
-            if (keepDraft) clearWorksheetDraft(worksheet.id)
-            onGraded(r)
-          }}
-        >
-          採点する
-        </button>
-      ) : (
-        <div className={`result ${result.score === worksheet.maxScore ? 'ok' : 'ng'}`}>
-          <strong>
-            {result.score} / {worksheet.maxScore} 点
-          </strong>
-          <span className="muted small">
-            （正解 {result.correctUnits} / {result.totalUnits}）
-          </span>
-          <ul className="ws-list">
-            {worksheet.explanation.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-          <CopyButton getText={() => worksheetCopyText(worksheet, answers, result.score)} />
-          <button className="primary" onClick={onDone}>
-            {doneLabel}
-          </button>
-        </div>
-      )}
+      {!resultFirst && resultBox}
     </div>
   )
 }

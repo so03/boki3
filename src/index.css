@@ -268,3 +268,59 @@ details.review summary { cursor: pointer; }
 }
 /* 資産のマイナス（評価勘定）は点線で区別する */
 .cat-badge.contra { border-style: dashed; background: none; }
+/* 第3問のスマホ用の画面（src/features/worksheet/ClosingMobile.tsx）。640px 以下でだけ使う */
+.closing-tabs { position: sticky; top: 0; z-index: 2; display: flex; margin: 0 -1rem 0.5rem; padding: 0 1rem; background: Canvas; border-bottom: 1px solid var(--border); }
+.closing-tabs button { flex: 1; border: none; border-radius: 0; background: none; padding: 0.55rem 0.25rem; border-bottom: 3px solid transparent; }
+.closing-tabs button[aria-pressed='true'] { border-bottom-color: var(--accent); font-weight: bold; }
+/* 模試は残り時間のバーが上に固定されている */
+.mock .closing-tabs, details .closing-tabs { position: static; }
+details .closing-tabs { margin-inline: 0; padding: 0; }
+.mock .closing { scroll-margin-top: 3.5rem; }
+.closing-steps { display: flex; gap: 0.25rem; margin-bottom: 0.4rem; }
+.closing-steps button { flex: 1; min-width: 0; padding: 0.35rem 0; }
+.closing-steps button.answered, .closing-steps button.ok { border-color: var(--ok); color: var(--ok); }
+.closing-steps button.ng { border-color: var(--ng); color: var(--ng); }
+.closing-steps button[aria-current] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.closing-question { margin: 0.4rem 0; }
+.closing-question p { margin: 0.25rem 0; }
+.closing-note { margin: 0.25rem 0; }
+.closing .question-text { font-size: 1rem; margin: 0.25rem 0 0.5rem; padding: 0.5rem 0.65rem; }
+.closing-bar { display: flex; gap: 0.75rem; }
+.closing-bar button { flex: 1; }
+/* 採点後・模試の結果では下に固定しない */
+.closing-bar.graded { position: static; margin: 0.5rem 0; padding: 0; border: none; }
+.closing input.amount { width: 8rem; box-sizing: border-box; font: inherit; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; padding: 0.3rem; }
+.closing .journal-table input.amount { width: 100%; }
+.closing .blank { flex-direction: column; align-items: flex-end; gap: 0; }
+.closing-list h3, .ws8 h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.closing-list h4 { font-size: 0.9rem; margin: 0.75rem 0 0; padding: 0.15rem 0.5rem; background: var(--subtle); }
+.closing-list ul { list-style: none; margin: 0; padding: 0; }
+.closing-list li { padding: 0.3rem 0; border-bottom: 1px solid var(--border); text-align: right; }
+.closing-list li p { margin: 0.15rem 0 0; }
+.closing-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; text-align: left; }
+.closing-list li:not(.has-blank) { opacity: 0.75; font-size: 0.92rem; }
+.closing-fixed { font-variant-numeric: tabular-nums; padding-right: 0.3rem; }
+.closing-fill { margin-top: 0.25rem; padding: 0.35rem 0.6rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.ws8-card { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem; scroll-margin-top: 3.2rem; }
+.mock .ws8-card { scroll-margin-top: 3.8rem; }
+.ws8-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; text-align: center; min-height: 3.6rem; }
+.ws8-head button { padding: 0.5rem 1rem; }
+.ws8-info { text-align: center; margin: 0.4rem 0; font-variant-numeric: tabular-nums; min-height: 1.6rem; }
+.ws8-actions { display: flex; gap: 0.5rem; align-items: center; min-height: 3rem; }
+.ws8-actions button { flex: 1; padding: 0.6rem 0.3rem; border-color: var(--accent); }
+.ws8-actions p { margin: 0; flex: 1; text-align: center; }
+.ws8-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 0.35rem; align-items: center; margin-top: 0.4rem; }
+.ws8-grid .blank { display: flex; }
+.closing .ws8-grid input.amount { width: 100%; }
+.ws8-overview { list-style: none; margin: 0; padding: 0; font-size: 0.8rem; }
+.ws8-overview li { border-bottom: 1px solid var(--border); }
+.ws8-overview button, .ws8-overview-head { box-sizing: border-box; display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; gap: 0.25rem; align-items: center; width: 100%; padding: 0.45rem 0.25rem; }
+.ws8-overview button { border: none; border-radius: 0; background: none; text-align: left; font-size: inherit; }
+.ws8-overview button[aria-current] { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.ws8-overview-head > span + span, .ws8-values { text-align: right; }
+.ws8-values { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.balance-sheet { width: 100%; max-width: 100%; max-height: 80vh; margin: auto 0 0; padding: 0; box-sizing: border-box; border: none; border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; background: Canvas; color: CanvasText; overscroll-behavior: contain; }
+.balance-sheet::backdrop { background: rgb(0 0 0 / 0.4); }
+.balance-sheet-body { padding: 0 1rem calc(1rem + env(safe-area-inset-bottom)); }
+.balance-sheet-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0; background: Canvas; }
+.balance-sheet .ws-table { width: 100%; margin: 0; font-variant-numeric: tabular-nums; }
