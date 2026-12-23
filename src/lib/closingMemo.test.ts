@@ -36,7 +36,7 @@ describe('整理仕訳のメモ', () => {
 
   it.each([datasetA, datasetB, datasetC].map((d, i) => [i, d] as const))('資料%i: 正しくメモすると、決算整理後の残高・修正記入・当期純利益が解答と一致する', (_, ds) => {
     const r = computeClosing(ds)
-    const closing: ClosingInfo = { form: 'worksheet8', preTB: ds.preTB, adjustments: ds.adjustments, accounts: r.accounts }
+    const closing: ClosingInfo = { form: 'worksheet8', period: ds.period, preTB: ds.preTB, adjustments: ds.adjustments, accounts: r.accounts }
     const ledger = buildLedger(closing, correctMemos(closing))
     expect(ledger.accounts.size).toBe(r.accounts.length)
     for (const a of ledger.accounts.values()) {

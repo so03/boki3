@@ -141,6 +141,7 @@ const calculated = (id: string, answer: number, calc: 'total' | 'netIncome'): Bl
 function closingInfo(form: ClosingInfo['form'], ds: ClosingDataset, r: ClosingResult): ClosingInfo {
   return {
     form,
+    period: ds.period,
     preTB: ds.preTB,
     adjustments: ds.adjustments,
     accounts: [...r.accounts].sort((a, b) => orderOf(a) - orderOf(b)),

@@ -103,6 +103,7 @@ export function ClosingMobile({ worksheet, closing, answers, onChange, result, f
               整理仕訳を1件ずつメモすると、②で使う残高に反映されます。メモは採点されません。
             </p>
           )}
+          <p className="muted small closing-note">会計期間：{closing.period}</p>
           <p className="question-text">
             {index + 1}. {adjustment.text}
           </p>
@@ -143,13 +144,13 @@ export function ClosingMobile({ worksheet, closing, answers, onChange, result, f
           本試験と同じ表の形で表示する
         </button>
       </p>
-      {showBalance && <BalanceSheet ledger={ledger} onClose={() => setShowBalance(false)} />}
+      {showBalance && <BalanceSheet period={closing.period} ledger={ledger} onClose={() => setShowBalance(false)} />}
     </div>
   )
 }
 
 /** 決算整理前残高試算表と、メモを反映した残高（画面の下から出す） */
-function BalanceSheet({ ledger, onClose }: { ledger: Ledger; onClose: () => void }) {
+function BalanceSheet({ period, ledger, onClose }: { period: string; ledger: Ledger; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
@@ -169,6 +170,7 @@ function BalanceSheet({ ledger, onClose }: { ledger: Ledger; onClose: () => void
           <strong>残高</strong>
           <button onClick={() => ref.current?.close()}>閉じる</button>
         </div>
+        <p className="muted small closing-note">会計期間：{period}</p>
         <table className="ws-table">
           <thead>
             <tr>
@@ -216,7 +218,7 @@ function AnswerStep({ worksheet, closing, answers, onChange, result, ledger }: S
         </p>
       )}
       {blocks.map((b, i) => {
-        // 問題文は表示しなくても解けるので、解答欄を上に出すためにたたんでおく
+        // 会計期間は①と「残高を見る」にも出しているので、解答欄を上に出すために問題文はたたんでおく
         if (b.type === 'text' && i === 0)
           return (
             <details key={i} className="closing-question small">
@@ -381,7 +383,11 @@ function Worksheet8Answer({ table, answers, onChange, result, ledger }: AnswerPr
   const name = String(row[0])
   const isTotal = current === rows.length - 1
   const isNetIncome = current === rows.length - 2
-  const account = ledger.accounts.get(name) ?? { before: 0, after: 0, debit: 0, credit: 0 }
+  const memoed = ledger.accounts.get(name) ?? { before: 0, after: 0, debit: 0, credit: 0 }
+  // メモがない科目は、修正記入欄に自分で入力した金額を残高に反映する
+  const typed = { debit: sumCells([text(row[3])]).total, credit: sumCells([text(row[4])]).total }
+  const useTyped = memoed.debit === 0 && memoed.credit === 0 && (typed.debit > 0 || typed.credit > 0)
+  const account = useTyped ? { ...memoed, ...typed, after: memoed.before + typed.debit - typed.credit } : memoed
 
   const write = (col: number, value: number) => {
     const c = row[col]
@@ -403,6 +409,10 @@ function Worksheet8Answer({ table, answers, onChange, result, ledger }: AnswerPr
   }
   const columnTotal = (col: number) =>
     sumCells(rows.slice(0, -1).map((r) => (text(r[col]).trim() === '' ? 0 : text(r[col])))).total
+  // まだ記入していない行と、金額として読めない欄がある行。残っている間は合計を計算しない
+  const unfinished = rows
+    .slice(0, -1)
+    .filter((r) => !isRowTouched(r) || r.some((c) => text(c).trim() !== '' && sumCells([text(c)]).missing > 0)).length
 
   const jump = (i: number) => {
     setCurrent(i)
@@ -442,7 +452,7 @@ function Worksheet8Answer({ table, answers, onChange, result, ledger }: AnswerPr
               {(account.debit > 0 || account.credit > 0) && (
                 <>
                   {' '}
-                  → メモを反映 <strong>{sided(account.after)}</strong>
+                  → {useTyped ? '修正記入' : 'メモ'}を反映 <strong>{sided(account.after)}</strong>
                 </>
               )}
             </>
@@ -451,7 +461,9 @@ function Worksheet8Answer({ table, answers, onChange, result, ledger }: AnswerPr
 
         {!result && !isNetIncome && (
           <div className="ws8-actions">
-            {isTotal ? (
+            {isTotal && unfinished > 0 ? (
+              <p className="muted small">あと{unfinished}行を記入すると、合計を計算できます</p>
+            ) : isTotal ? (
               <button onClick={() => [3, 4, 5, 6, 7, 8].forEach((c) => write(c, columnTotal(c)))}>各列の合計を計算して入れる</button>
             ) : account.after !== 0 ? (
               <>

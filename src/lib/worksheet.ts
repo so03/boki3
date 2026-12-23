@@ -29,6 +29,8 @@ export type Block =
 export interface ClosingInfo {
   /** 後T/B・精算表・財務諸表 */
   form: 'adjustedTB' | 'worksheet8' | 'statements'
+  /** 会計期間（月割り計算に使う） */
+  period: string
   /** 決算整理前残高 [勘定科目, 借方残高, 貸方残高] */
   preTB: [string, number | null, number | null][]
   adjustments: { text: string; entry: JournalEntry; note: string }[]
