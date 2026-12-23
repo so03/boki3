@@ -58,7 +58,7 @@
 | 論点マスタ | `src/data/topics.ts` | 並び順が学習順。計画の日数配分にも使う |
 | 教科書 | `src/data/lessons/` | 論点ごとに1ファイル。論点マスタと1対1（テストで検査） |
 | 仕訳問題（第1問） | `src/data/journalQuestions.ts` | 問題ごとの解説つき |
-| 第2問・第3問形式 | `src/data/worksheets.ts`、`src/data/closing/` | 第3問は整理仕訳から解答を自動計算 |
+| 第2問・第3問形式 | `src/data/worksheets.ts`、`src/data/closing/` | 第3問は整理仕訳から解答を自動計算。スマホ幅では `ClosingMobile.tsx` の2段階の画面で解く |
 
 教科書の本文は `src/data/lessons/types.ts` のブロック（段落・箇条書き・仕訳例・表・ポイント・注意）で書く。文中の `**太字**` は強調表示になる。
 

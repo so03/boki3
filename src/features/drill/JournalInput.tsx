@@ -13,14 +13,14 @@ const yen = (n: number) => n.toLocaleString('ja-JP')
 /** 金額欄の読み上げ名。科目を選んだ後に同じ行の金額欄を探すのにも使う */
 const amountLabel = (side: string, i: number) => `${side}金額${i + 1}`
 
-/** 仕訳の入力表（勘定科目プルダウン＋金額）。状態は親が持つ。 */
+/** 仕訳の入力表（勘定科目プルダウン＋金額）。状態は親が持つ。行数は value の行数。 */
 export function JournalInputTable({
   question,
   value,
   onChange,
   disabled = false,
 }: {
-  question: JournalQuestion
+  question: Pick<JournalQuestion, 'accounts'>
   value: JournalDraft
   onChange: (next: JournalDraft) => void
   disabled?: boolean
@@ -97,7 +97,7 @@ export function JournalInputTable({
 }
 
 /** 正解の仕訳を表示する表 */
-export function JournalAnswerTable({ question }: { question: JournalQuestion }) {
+export function JournalAnswerTable({ question }: { question: Pick<JournalQuestion, 'answer'> }) {
   const { debit, credit } = question.answer
   return (
     <table className="journal-table answer">

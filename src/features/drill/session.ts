@@ -1,5 +1,5 @@
 import { journalQuestions, type JournalQuestion } from '../../data/journalQuestions'
-import { collectBlanks, isWorksheetTouched, type Worksheet, type WorksheetAnswers } from '../../lib/worksheet'
+import { collectBlanks, hasWorksheetInput, MEMO_PREFIX, type Worksheet, type WorksheetAnswers } from '../../lib/worksheet'
 import { JOURNAL_ROWS, type JournalDraft } from './JournalInput'
 import { isDraftTouched } from './journalDraft'
 
@@ -215,19 +215,19 @@ const wsKey = (id: string) => `ws:${id}`
 
 /** 第2問・第3問形式の採点前の入力内容（中断・リロードしても残す） */
 export function saveWorksheetDraft(id: string, answers: WorksheetAnswers) {
-  if (isWorksheetTouched(answers)) saveEntry(wsKey(id), answers, WS_LIST_KEY)
+  if (hasWorksheetInput(answers)) saveEntry(wsKey(id), answers, WS_LIST_KEY)
   else removeEntry(wsKey(id), WS_LIST_KEY)
 }
 
-/** 保存した入力内容（今の問題にある解答欄だけ。何も入っていなければ null） */
+/** 保存した入力内容（今の問題にある解答欄と、第3問の整理仕訳のメモだけ。何も入っていなければ null） */
 export function loadWorksheetDraft(ws: Worksheet): WorksheetAnswers | null {
   const v = readJson(SESSION_PREFIX + wsKey(ws.id))
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
   const ids = new Set(collectBlanks(ws).map((b) => b.id))
   const answers: WorksheetAnswers = Object.fromEntries(
-    Object.entries(v).filter(([id, x]) => ids.has(id) && (typeof x === 'string' || typeof x === 'boolean')),
+    Object.entries(v).filter(([id, x]) => (ids.has(id) || (ws.closing && id.startsWith(MEMO_PREFIX))) && (typeof x === 'string' || typeof x === 'boolean')),
   )
-  return isWorksheetTouched(answers) ? answers : null
+  return hasWorksheetInput(answers) ? answers : null
 }
 
 export function clearWorksheetDraft(id: string) {
